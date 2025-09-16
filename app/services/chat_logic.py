@@ -1,0 +1,74 @@
+from __future__ import annotations
+from typing import Any, Dict, List, Optional
+
+
+MAX_RESULTS = 10
+
+
+def extract_last_text_message(messages: List[Dict[str, Any]]) -> Optional[str]:
+    """Return the latest text message content in the chat history."""
+    for message in reversed(messages):
+        if message.get("type") != "text":
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            return content.strip()
+    return None
+
+
+def parse_command_from_message(message: Optional[str]) -> Dict[str, Optional[List[str]]]:
+    """Handle the sanity-check scenarios required by the contest."""
+    if message is None:
+        return {
+            "message": "پیام متنی معتبری در درخواست پیدا نشد.",
+            "base_random_keys": None,
+            "member_random_keys": None,
+        }
+
+    lowered = message.lower()
+
+    if lowered == "ping":
+        return {"message": "pong", "base_random_keys": None, "member_random_keys": None}
+
+    base_prefix = "return base random key:"
+    if lowered.startswith(base_prefix):
+        key = message[len(base_prefix) :].strip()
+        if not key:
+            return {
+                "message": "کلید محصول پایه در پیام مشخص نشده است.",
+                "base_random_keys": None,
+                "member_random_keys": None,
+            }
+        return {
+            "message": None,
+            "base_random_keys": [key][:MAX_RESULTS],
+            "member_random_keys": None,
+        }
+
+    member_prefix = "return member random key:"
+    if lowered.startswith(member_prefix):
+        key = message[len(member_prefix) :].strip()
+        if not key:
+            return {
+                "message": "کلید محصول فروشنده در پیام مشخص نشده است.",
+                "base_random_keys": None,
+                "member_random_keys": None,
+            }
+        return {
+            "message": None,
+            "base_random_keys": None,
+            "member_random_keys": [key][:MAX_RESULTS],
+        }
+
+    return {
+        "message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.",
+        "base_random_keys": None,
+        "member_random_keys": None,
+    }
+
+
+def build_chat_response(chat_id: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Generate a response payload for the /chat endpoint."""
+    last_text = extract_last_text_message(messages)
+    payload = parse_command_from_message(last_text)
+    return payload

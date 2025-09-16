@@ -1,0 +1,11 @@
+services:
+  tai_api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tai-assistant:latest
+    ports:
+      - "8000:8000"
+    environment:
+      UVICORN_WORKERS: "1"
+    restart: unless-stopped
