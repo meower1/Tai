@@ -1,5 +1,5 @@
 services:
-  tai_api:
+  api:
     build:
       context: .
       dockerfile: Dockerfile
@@ -8,4 +8,6 @@ services:
       - "8000:8000"
     environment:
       UVICORN_WORKERS: "1"
+    # volumes:
+    #   - ./logs:/app/logs
     restart: unless-stopped
