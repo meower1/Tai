@@ -1,12 +1,10 @@
 from __future__ import annotations
-
 from io import BytesIO
 import zipfile
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
-
 from app.core.logging_config import get_log_directory
+
 
 router = APIRouter(prefix="/logs", tags=["logs"])
 
