@@ -491,7 +491,7 @@ def search_products(
 ) -> Tuple[List[str], Optional[str]]:
     if not initialize_search_system():
         return [], "خطا در اتصال به سیستم جستجوی محصولات"
-
+    #
     try:
         top_id, top_product, cleaned_query = search(query, top_k=max_results)
 
