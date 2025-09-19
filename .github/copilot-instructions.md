@@ -26,6 +26,9 @@ Tai is a FastAPI-based conversational shopping assistant for the Torob hackathon
 - **No local processing**: Parquet files are legacy - current implementation uses direct Elasticsearch queries
 - **Vector search**: Product embeddings pre-loaded in Elasticsearch for similarity search
 - **Real-time queries**: FastAPI app queries Elasticsearch directly for chat responses
+- **Elasticsearch indices**:
+  - `products_embeddings`: Base products with embeddings (1536-dim vectors) for similarity search
+  - `members`: Shop-specific product variants (1.95M records) for pricing and availability queries
 
 ### Contest Scenarios (Progressive Activation)
 
@@ -154,6 +157,9 @@ cd data && python create_embeddings_turbo.py --batch-size 500 --workers 4
 # Upload to Elasticsearch (one-time migration - already completed)
 python upload_to_elasticsearch.py --sample --sample-size 5000 --reset-progress
 
+# Upload members data (completed - 1,948,665 records uploaded successfully)
+python data/upload_members_enhanced.py --reset-progress
+
 # Validate embedding accuracy (legacy validation)
 python final_assessment.py
 ```
@@ -201,7 +207,10 @@ docker compose logs api -f
 - **Elasticsearch**: Managed cloud instance at `ELASTICSEARCH_URL` (credentials in `.env`)
 - **Embeddings**: Pre-computed vectors stored in Elasticsearch with 1536-dim embeddings
 - **FastAPI deployment**: Cloud-hosted application connecting to Elasticsearch backend
-- **Data format**: Products indexed in Elasticsearch with vector similarity search capability
+- **Data indices**:
+  - `products_embeddings`: Vector similarity search for product discovery (base products with embeddings)
+  - `members`: Shop-specific pricing and availability data (1,948,665 records from 23,235 shops)
+- **Query patterns**: Combine vector search on products_embeddings with pricing lookups in members index
 
 ## Development Conventions
 

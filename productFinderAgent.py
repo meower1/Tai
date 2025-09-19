@@ -500,7 +500,9 @@ if __name__ == "__main__":
     )
 
     # Mock user input
-    user_input = "درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا."
+    user_input = (
+        "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
+    )
 
     print("🚀 PRODUCT SEARCH AGENT TEST")
     print("=" * 60)
