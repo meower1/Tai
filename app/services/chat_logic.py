@@ -1,7 +1,14 @@
 from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
-from app.services.product_search import search_products, extract_product_feature
+from app.services.product_search import (
+    search_products,
+    get_product_with_members,
+)
+from app.services.product_qna import (
+    answer_product_question,
+    is_feature_or_price_question,
+)
 
 
 MAX_RESULTS = 10
@@ -65,9 +72,49 @@ def parse_command_from_message(
             "member_random_keys": [key][:MAX_RESULTS],
         }
 
-    # Scenario 1: Direct product mapping with code
-    # Look for patterns like "کد D14" or specific product codes
-    code_pattern = r"کد\s+([A-Za-z0-9]+)"
+    # Scenario 2 & 3: AI-based feature/price extraction and shop queries (HIGH PRIORITY)
+    # Check this FIRST before code-based product search
+    if is_feature_or_price_question(message):
+        # Find the relevant product using AI-enhanced search
+        base_random_keys, error_message = search_products(message, 1)
+        if base_random_keys and len(base_random_keys) > 0:
+            product_id = base_random_keys[0]
+
+            # Get product details with ALL members data for accurate pricing
+            product_data, members_data = get_product_with_members(product_id)
+
+            if product_data:
+                # Use AI QnA agent to answer the specific question
+                answer = answer_product_question(product_data, members_data, message)
+
+                if answer and answer != "This information is not available.":
+                    return {
+                        "message": answer,
+                        "base_random_keys": None,
+                        "member_random_keys": None,
+                    }
+                else:
+                    return {
+                        "message": "اطلاعات مورد نظر برای این محصول یافت نشد.",
+                        "base_random_keys": None,
+                        "member_random_keys": None,
+                    }
+            else:
+                return {
+                    "message": "محصول مورد نظر یافت نشد.",
+                    "base_random_keys": None,
+                    "member_random_keys": None,
+                }
+        elif error_message:
+            return {
+                "message": error_message,
+                "base_random_keys": None,
+                "member_random_keys": None,
+            }
+
+    # Scenario 1: Direct product mapping with code (handles both English and Persian digits)
+    # Look for patterns like "کد D14" or "کد ۰۱۰۸"
+    code_pattern = r"کد\s+([A-Za-z0-9۰-۹]+)"
     code_match = re.search(code_pattern, message)
     if code_match:
         # This is a direct product request with a code
@@ -81,48 +128,6 @@ def parse_command_from_message(
         elif error_message:
             return {
                 "message": error_message,
-                "base_random_keys": None,
-                "member_random_keys": None,
-            }
-
-    # Scenario 2: Product feature extraction
-    # Look for feature questions like "عرض ... چقدر است؟" or "قیمت ... چقدر است؟"
-    feature_patterns = [
-        r"عرض\s+.*?\s+چقدر\s+است",
-        r"طول\s+.*?\s+چقدر\s+است",
-        r"ابعاد\s+.*?\s+چقدر\s+است",
-        r"اندازه\s+.*?\s+چقدر\s+است",
-    ]
-
-    for pattern in feature_patterns:
-        if re.search(pattern, message):
-            # Try to extract the feature value
-            feature_value = extract_product_feature(message, "")
-            if feature_value:
-                return {
-                    "message": feature_value,
-                    "base_random_keys": None,
-                    "member_random_keys": None,
-                }
-            else:
-                return {
-                    "message": "اطلاعات مورد نظر برای این محصول یافت نشد.",
-                    "base_random_keys": None,
-                    "member_random_keys": None,
-                }
-
-    # Scenario 3: Price queries
-    price_patterns = [
-        r"کمترین\s+قیمت.*?چقدر\s+است",
-        r"قیمت.*?چقدر\s+است",
-        r"چقدر\s+قیمت",
-    ]
-
-    for pattern in price_patterns:
-        if re.search(pattern, message):
-            # For now, return a placeholder - this would need shop/pricing data
-            return {
-                "message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.",
                 "base_random_keys": None,
                 "member_random_keys": None,
             }

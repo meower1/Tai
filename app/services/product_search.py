@@ -506,6 +506,92 @@ def search_products(
         return [], "خطا در جستجوی محصولات"
 
 
+def fetch_members_data(base_random_key: str) -> List[Dict[str, Any]]:
+    """Fetch members (shop pricing data) for a given base product from Elasticsearch."""
+    logger.debug(f"[DEBUG] fetch_members_data for base_random_key: {base_random_key}")
+
+    es_client = get_elasticsearch_client()
+    if not es_client:
+        logger.debug("[DEBUG] No Elasticsearch client available for members data")
+        return []
+
+    try:
+        members_index = os.getenv("ELASTICSEARCH_MEMBERS_INDEX", "members")
+        logger.debug(f"[DEBUG] Using members index: {members_index}")
+
+        # Query members index for this base product
+        query_body = {
+            "query": {"term": {"base_random_key": base_random_key}},
+            "size": 100,  # Limit to top 100 shops
+            "sort": [{"price": {"order": "asc"}}],  # Sort by price ascending
+        }
+
+        result = es_client.search(index=members_index, body=query_body)
+        hits = result.get("hits", {}).get("hits", [])
+
+        logger.debug(
+            f"[DEBUG] Elasticsearch query for base_random_key '{base_random_key}' returned {len(hits)} hits"
+        )
+        logger.debug(
+            f"[DEBUG] Total hits available: {result.get('hits', {}).get('total', {})}"
+        )
+
+        members_data = []
+        for hit in hits:
+            source = hit.get("_source", {})
+            members_data.append(
+                {
+                    "random_key": source.get("random_key", ""),
+                    "shop_id": source.get("shop_id", "Unknown"),
+                    "price": source.get("price", 0),
+                    "availability": source.get("availability", "unknown"),
+                }
+            )
+
+        logger.debug(f"[DEBUG] Found {len(members_data)} members for {base_random_key}")
+        if members_data:
+            prices = [m.get("price", 0) for m in members_data if m.get("price", 0) > 0]
+            logger.debug(
+                f"[DEBUG] Price range: min={min(prices) if prices else 0}, max={max(prices) if prices else 0}"
+            )
+
+        return members_data
+
+    except Exception as e:
+        logger.error(f"[DEBUG] Error fetching members data: {e}")
+        return []
+
+
+def get_product_with_members(
+    product_id: str,
+) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Get full product details with members data."""
+    logger.debug(f"[DEBUG] get_product_with_members for product_id: {product_id}")
+
+    es_client = get_elasticsearch_client()
+    if not es_client:
+        return None, []
+
+    try:
+        # Get product details
+        index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
+        product_result = es_client.get(index=index_name, id=product_id)
+        product_data = product_result.get("_source", {})
+
+        # Add the ID to the product data
+        product_data["id"] = product_id
+
+        # Get members data
+        members_data = fetch_members_data(product_id)
+
+        logger.debug(f"[DEBUG] Retrieved product with {len(members_data)} members")
+        return product_data, members_data
+
+    except Exception as e:
+        logger.error(f"[DEBUG] Error getting product with members: {e}")
+        return None, []
+
+
 def extract_product_feature(query: str, product_id: str = "") -> Optional[str]:
     if not initialize_search_system():
         return None
