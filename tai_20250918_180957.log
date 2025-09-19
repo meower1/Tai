@@ -1,0 +1,184 @@
+1404-06-27 21:39:57 | INFO | uvicorn.error | Started server process [1]
+1404-06-27 21:39:57 | INFO | uvicorn.error | Waiting for application startup.
+1404-06-27 21:39:57 | INFO | app.main | Application startup complete - logging to /app/logs/tai_20250918_180957.log
+1404-06-27 21:39:57 | INFO | app.services.product_search | ProductSearchAgent initialized successfully
+1404-06-27 21:39:57 | INFO | app.main | ProductSearchAgent initialized successfully
+1404-06-27 21:39:57 | INFO | uvicorn.error | Application startup complete.
+1404-06-27 21:39:57 | INFO | uvicorn.error | Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+1404-06-27 21:42:01 | INFO | 10.0.71.49:34396 | GET /docs HTTP/1.1 | 200 OK
+1404-06-27 21:42:01 | INFO | 10.0.71.49:34396 | GET /openapi.json HTTP/1.1 | 200 OK
+1404-06-27 21:42:06 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:42:09 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:42:11 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.584s]
+1404-06-27 21:42:11 | INFO | app.services.product_search | Product search completed in 6.864s for query: لطفاً دراور چهار کشو (کد D14) را برای من تهیه کنید...
+1404-06-27 21:42:11 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "string", "messages": [{"type": "text", "content": "لطفاً دراور چهار کشو (کد D14) را برای من تهیه کنید."}]} | response_body={"message": null, "base_random_keys": ["bmubxu"], "member_random_keys": null}
+1404-06-27 21:42:11 | INFO | 10.0.71.49:34396 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:23 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:47:23 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:47:26 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.684s]
+1404-06-27 21:47:26 | INFO | app.services.product_search | Product search completed in 5.297s for query: این ست کابینت و روشویی دلفین مدل ZN-R13-W-6040 به ...
+1404-06-27 21:47:26 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t472-f4dd8b0b-16f3-4df1-849b-952963e438c4", "messages": [{"type": "text", "content": "این ست کابینت و روشویی دلفین مدل ZN-R13-W-6040 به همراه آینه و باکس در چند فروشگاه موجود است؟"}]} | response_body={"message": null, "base_random_keys": ["qnqxqj"], "member_random_keys": null}
+1404-06-27 21:47:26 | INFO | 10.0.160.152:33566 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:26 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t637-c890ad4b-7ef6-4147-8781-fc2f37b76cdd", "messages": [{"type": "text", "content": "return member random key: 467f06ca-658e-4cd8-b2f4-f13c62241098"}]} | response_body={"message": null, "base_random_keys": null, "member_random_keys": ["467f06ca-658e-4cd8-b2f4-f13c62241098"]}
+1404-06-27 21:47:26 | INFO | 10.0.132.154:37560 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:29 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:47:30 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:47:32 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.983s]
+1404-06-27 21:47:32 | INFO | app.services.product_search | Product search completed in 5.513s for query: غذاساز کنوود مدل FDP65: این محصول چند فروشگاه دارد...
+1404-06-27 21:47:32 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t762-e50fec49-a61a-4850-8af3-dac005735e1f", "messages": [{"type": "text", "content": "غذاساز کنوود مدل FDP65: این محصول چند فروشگاه دارد؟"}]} | response_body={"message": null, "base_random_keys": ["gfrbzp"], "member_random_keys": null}
+1404-06-27 21:47:32 | INFO | 10.0.95.170:51326 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:32 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t774-2aabfc33-7f09-412f-b0f1-f4d9fd50354e", "messages": [{"type": "text", "content": "قیمت متوسط چای ساز بوش مدل PB-78TS ظرفیت ۲.۵ لیتر با کتری پیرکس در شهر قم چقدر است؟"}]} | response_body={"message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:47:32 | INFO | 10.0.95.170:51326 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:32 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t787-33145d3b-bfe2-43a4-ac5c-c8eba2cf6e90", "messages": [{"type": "text", "content": "قیمت متوسط خردکن سیلور کرست مدل NF-1923 تیغه تیتانیومی در شهر قم چقدر است؟"}]} | response_body={"message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:47:32 | INFO | 10.0.173.126:53690 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:32 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t771-506e5aa7-1b9f-45fa-98ec-c348794cdf1e", "messages": [{"type": "text", "content": "کمترین قیمت برای دستگاه بخور سرد شیائومی مدل F628S ظرفیت ۵ لیتر چقدر است؟"}]} | response_body={"message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:47:32 | INFO | 10.0.206.18:43800 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:34 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:47:35 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:47:37 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.027s]
+1404-06-27 21:47:37 | INFO | app.services.product_search | Product search completed in 5.107s for query: سلام، می‌خواستم درباره وضعیت محصول "برد یخچال فریز...
+1404-06-27 21:47:37 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t340-bb8e0ce1-1aef-4257-b9fb-a3f2e8bef166", "messages": [{"type": "text", "content": "سلام، می‌خواستم درباره وضعیت محصول \"برد یخچال فریزر دوو مدل R15\" اطلاعاتی بگیرم. آیا این محصول نو است یا خیر؟ "}]} | response_body={"message": null, "base_random_keys": ["jhgjxz"], "member_random_keys": null}
+1404-06-27 21:47:37 | INFO | 10.0.3.82:48058 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:39 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:47:40 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:47:42 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.790s]
+1404-06-27 21:47:42 | INFO | app.services.product_search | Product search completed in 5.163s for query: سلام، لطفاً محصول "مایکروفر بیمکث مدل Steam Cooker...
+1404-06-27 21:47:42 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t113-62a8d12c-c6c9-432f-bd86-25977ea2e20d", "messages": [{"type": "text", "content": "سلام، لطفاً محصول \"مایکروفر بیمکث مدل Steam Cooker ظرف بخار پز Bimax\" را برای من پیدا کنید."}]} | response_body={"message": null, "base_random_keys": ["amrdye"], "member_random_keys": null}
+1404-06-27 21:47:42 | INFO | 10.0.206.18:43814 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:44 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:47:45 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:47:49 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:3.648s]
+1404-06-27 21:47:49 | INFO | app.services.product_search | Product search completed in 6.159s for query: آیا لوستر اتاق کودک طرح love کد A3891 به طور خاص ا...
+1404-06-27 21:47:49 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t872-4d73b36e-d5fd-422e-8710-81e5d36ab17f", "messages": [{"type": "text", "content": "آیا لوستر اتاق کودک طرح love کد A3891 به طور خاص از چه جنسی ساخته شده است؟"}]} | response_body={"message": null, "base_random_keys": ["gupttf"], "member_random_keys": null}
+1404-06-27 21:47:49 | INFO | 10.0.173.126:48808 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:50 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:47:51 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:47:53 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.008s]
+1404-06-27 21:47:53 | INFO | app.services.product_search | Product search completed in 4.180s for query: آیا می‌توانید به من بگویید که وضعیت محصول "رولت خو...
+1404-06-27 21:47:53 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t330-4828587a-1615-4651-b9af-b62a9e8b09d6", "messages": [{"type": "text", "content": "آیا می‌توانید به من بگویید که وضعیت محصول \"رولت خوری دست ساز سرامیکی رودخانه\" از نظر نو یا دست دوم بودن چگونه است؟"}]} | response_body={"message": null, "base_random_keys": ["dyeqwx"], "member_random_keys": null}
+1404-06-27 21:47:53 | INFO | 10.0.71.49:34652 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:47:53 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t316-718439e0-77e3-4297-9040-19432d418c5b", "messages": [{"type": "text", "content": "میز جلو مبلی اسمردیس مدل J131 از چه موادی ساخته شده است؟"}]} | response_body={"message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:47:53 | INFO | 10.0.8.184:33978 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:00 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:00 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:02 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.832s]
+1404-06-27 21:48:02 | INFO | app.services.product_search | Product search completed in 3.989s for query: من دنبال خرید تابلو نقاشی هدیه هنری مدل G0231 هستم...
+1404-06-27 21:48:02 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t116-73b3baff-70e3-42c5-8c35-2fbf167c437d", "messages": [{"type": "text", "content": "من دنبال خرید تابلو نقاشی هدیه هنری مدل G0231 هستم."}]} | response_body={"message": null, "base_random_keys": ["swokwl"], "member_random_keys": null}
+1404-06-27 21:48:02 | INFO | 10.0.206.18:51722 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:05 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:06 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:09 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:3.233s]
+1404-06-27 21:48:09 | INFO | app.services.product_search | Product search completed in 6.623s for query: درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، ع...
+1404-06-27 21:48:09 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t122-40714eb4-36af-4e6e-ac4d-40b3ba0c276c", "messages": [{"type": "text", "content": "درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا."}]} | response_body={"message": null, "base_random_keys": ["qamhdc"], "member_random_keys": null}
+1404-06-27 21:48:09 | INFO | 10.0.174.70:42936 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:11 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:12 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:13 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.500s]
+1404-06-27 21:48:13 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t866-a2b31132-8afd-4128-8faf-a552cbef57ef", "messages": [{"type": "text", "content": "می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟"}]} | response_body={"message": "اطلاعات مورد نظر برای این محصول یافت نشد.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:48:13 | INFO | 10.0.3.82:59994 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:19 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:21 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:23 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.128s]
+1404-06-27 21:48:23 | INFO | app.services.product_search | Product search completed in 6.081s for query: لطفاً می‌توانید بفرمایید که رنگ پس‌زمینهٔ فرش ماشی...
+1404-06-27 21:48:23 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t876-040a6ac6-b5f8-4158-995b-c34478659914", "messages": [{"type": "text", "content": "لطفاً می‌توانید بفرمایید که رنگ پس‌زمینهٔ فرش ماشینی مدرن و پتینه کد 40108sn نقره ای سرمه ای فرش سیزان شامل چه رنگ‌هایی است؟"}]} | response_body={"message": null, "base_random_keys": ["oclgen"], "member_random_keys": null}
+1404-06-27 21:48:23 | INFO | 10.0.206.18:53692 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:25 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:26 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:28 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.850s]
+1404-06-27 21:48:28 | INFO | app.services.product_search | Product search completed in 4.210s for query: سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز ...
+1404-06-27 21:48:28 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t137-508209c9-1167-4b1a-947c-3774e702a2d4", "messages": [{"type": "text", "content": "سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه)  اگر موجود دارید لطفا راهنمایی کنید. ممنون."}]} | response_body={"message": null, "base_random_keys": ["btdmwi"], "member_random_keys": null}
+1404-06-27 21:48:28 | INFO | 10.0.8.184:44762 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:30 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:31 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:32 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.875s]
+1404-06-27 21:48:32 | INFO | app.services.product_search | Product search completed in 4.916s for query: من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آ...
+1404-06-27 21:48:32 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t140-728a322a-e8d0-4b2e-83ca-450afa68c639", "messages": [{"type": "text", "content": "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."}]} | response_body={"message": null, "base_random_keys": ["okkyjz"], "member_random_keys": null}
+1404-06-27 21:48:32 | INFO | 10.0.8.184:44762 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:34 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:35 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:37 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.844s]
+1404-06-27 21:48:37 | INFO | app.services.product_search | Product search completed in 4.418s for query: پرده با طرح چتر و برج ایفل و کد W4838 را می‌خواستم...
+1404-06-27 21:48:37 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t143-3e4bbc72-73a2-43bd-96ab-2992f2f54932", "messages": [{"type": "text", "content": "پرده با طرح چتر و برج ایفل و کد W4838 را می‌خواستم."}]} | response_body={"message": null, "base_random_keys": ["igjrwb"], "member_random_keys": null}
+1404-06-27 21:48:37 | INFO | 10.0.159.147:38366 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:37 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t149-ad42653b-0403-44ba-b365-62a37704fc08", "messages": [{"type": "text", "content": "شمع تزیینی شمعدونی پیچی سبز با ارتفاع ۲۵ سانتی‌متر که ۱ عددی است را می‌خواهم."}]} | response_body={"message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:48:37 | INFO | 10.0.8.184:44762 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:37 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t347-0756ceb0-ef45-41e6-b8f4-f6bdf5f03f40", "messages": [{"type": "text", "content": "آیا می‌توانید بگویید جنس میز جلومبلی مدل تسلا از چه موادی ساخته شده است؟"}]} | response_body={"message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:48:37 | INFO | 10.0.160.152:60428 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:45 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:46 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:50 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:4.306s]
+1404-06-27 21:48:50 | INFO | app.services.product_search | Product search completed in 6.949s for query: من به پایه دیواری مدلی برایت F3010 که مناسب تلویزی...
+1404-06-27 21:48:50 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t146-2b3cb211-861e-4b60-82ae-138ee8ee16a0", "messages": [{"type": "text", "content": "من به پایه دیواری مدلی برایت F3010 که مناسب تلویزیون‌های سایز ۱۷ تا ۵۵ اینچ باشد، نیاز دارم."}]} | response_body={"message": null, "base_random_keys": ["ldjdre"], "member_random_keys": null}
+1404-06-27 21:48:50 | INFO | 10.0.60.141:44160 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:52 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:53 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:48:55 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.187s]
+1404-06-27 21:48:55 | INFO | app.services.product_search | Product search completed in 5.146s for query: چند فروشگاه این تابلو معرق سنگ طبیعی سایز ۱.۶ متر ...
+1404-06-27 21:48:55 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t482-b6ff3776-6928-4334-8058-55aab0d28cce", "messages": [{"type": "text", "content": "چند فروشگاه این تابلو معرق سنگ طبیعی سایز ۱.۶ متر طرح ۹ را با گارانتی عرضه می‌کنند؟"}]} | response_body={"message": null, "base_random_keys": ["vesnmp"], "member_random_keys": null}
+1404-06-27 21:48:55 | INFO | 10.0.8.184:53634 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:55 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t775-6a9b1c46-46db-4c12-8d61-5dc890923bd4", "messages": [{"type": "text", "content": "متوسط قیمت پکیج دیواری لورچ مدل آدنا ظرفیت ۳۲ هزار چقدر است؟"}]} | response_body={"message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:48:55 | INFO | 10.0.71.49:47516 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:48:57 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:48:58 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:00 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.228s]
+1404-06-27 21:49:00 | INFO | app.services.product_search | Product search completed in 4.624s for query: چند فروشگاه هواپز کن مدل 2044BT ظرفیت ۸ لیتر با گا...
+1404-06-27 21:49:00 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t780-9dbccdac-6e24-4dce-8448-19a857263231", "messages": [{"type": "text", "content": "چند فروشگاه هواپز کن مدل 2044BT ظرفیت ۸ لیتر با گارانتی موجود دارند؟"}]} | response_body={"message": null, "base_random_keys": ["kwnaka"], "member_random_keys": null}
+1404-06-27 21:49:00 | INFO | 10.0.60.141:54478 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:00 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t824-de4083b3-e32e-49e4-b3e9-8b40e821e6bd", "messages": [{"type": "text", "content": "آیا میز بار DBP99 از چه جنسی ساخته شده است؟"}]} | response_body={"message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:49:00 | INFO | 10.0.173.126:58466 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:09 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t828-affacd4d-7c7f-48b4-acc9-6e8b077ea578", "messages": [{"type": "text", "content": "ویژگی مبرد کولر گازی پاکشوما مدل MPF 18CH با ظرفیت ۱۸ هزار چیست؟"}]} | response_body={"message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:49:09 | INFO | 10.0.173.126:49084 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:21 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:22 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:24 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.063s]
+1404-06-27 21:49:24 | INFO | app.services.product_search | Product search completed in 4.415s for query: آیا می‌توانید اطلاعاتی درباره جنس لوستر لاینر مولک...
+1404-06-27 21:49:24 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t844-b26f6dcd-66d7-4c20-9de6-dd158d9edfed", "messages": [{"type": "text", "content": "آیا می‌توانید اطلاعاتی درباره جنس لوستر لاینر مولکولی هفت شعله | مناسب آشپزخانه مدل خطی | کد ML-73 | برند رومالوستر به من بدهید؟"}]} | response_body={"message": null, "base_random_keys": ["nwqnyv"], "member_random_keys": null}
+1404-06-27 21:49:24 | INFO | 10.0.71.49:53916 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:26 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:27 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:29 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.378s]
+1404-06-27 21:49:29 | INFO | app.services.product_search | Product search completed in 5.403s for query: سلام. لطفاً پاف نیمکت انتظار سه نفره با ستون‌بندی ...
+1404-06-27 21:49:29 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t92-b4c48467-d3b8-4eee-b723-d0f5c76e46ee", "messages": [{"type": "text", "content": "سلام. لطفاً پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف را که امکان ارسال به سراسر ایران دارد، برای من تهیه کنید. متشکرم."}]} | response_body={"message": null, "base_random_keys": ["qiugsm"], "member_random_keys": null}
+1404-06-27 21:49:29 | INFO | 10.0.71.49:53916 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:29 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t475-6e927f3b-2d3b-4808-b6ea-792f545a1e03", "messages": [{"type": "text", "content": "حداقل قیمت در این پایه رخت اویزجاکفشی مدل D104 چقدر است؟"}]} | response_body={"message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:49:29 | INFO | 10.0.3.82:59950 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:31 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:32 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:34 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.012s]
+1404-06-27 21:49:34 | INFO | app.services.product_search | Product search completed in 4.866s for query: لطفاً بگویید لوستر 001 - دیوارکوب تک شاخه در چند ف...
+1404-06-27 21:49:34 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t488-0bc9c3a0-9500-454b-9bf0-f9304710bd7f", "messages": [{"type": "text", "content": "لطفاً بگویید لوستر 001 - دیوارکوب تک شاخه در چند فروشگاه با گارانتی موجود است؟"}]} | response_body={"message": null, "base_random_keys": ["ssyxfg"], "member_random_keys": null}
+1404-06-27 21:49:34 | INFO | 10.0.174.70:55368 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:34 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t635-830c4f0a-1f1e-41b7-af1e-13bff36a7a47", "messages": [{"type": "text", "content": "ping"}]} | response_body={"message": "pong", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:49:34 | INFO | 10.0.159.147:34880 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:34 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t636-b9aa11ab-e6ee-4f24-a648-b9f3bb03e306", "messages": [{"type": "text", "content": "return base random key: 994f073c-1ce9-4bc2-8fb3-ac84d298ef54"}]} | response_body={"message": null, "base_random_keys": ["994f073c-1ce9-4bc2-8fb3-ac84d298ef54"], "member_random_keys": null}
+1404-06-27 21:49:34 | INFO | 10.0.206.18:51076 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:36 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:37 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:40 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.846s]
+1404-06-27 21:49:40 | INFO | app.services.product_search | Product search completed in 5.755s for query: لطفاً فرش اتاق کودک و نوجوان طرح ۳ بعدی با کد ۸۱۰۱...
+1404-06-27 21:49:40 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t167-3e3d0555-2c85-45d8-a33e-0d6c51e56c65", "messages": [{"type": "text", "content": "لطفاً فرش اتاق کودک و نوجوان طرح ۳ بعدی با کد ۸۱۰۱ را برای من بیابید."}]} | response_body={"message": null, "base_random_keys": ["fbqlhy"], "member_random_keys": null}
+1404-06-27 21:49:40 | INFO | 10.0.160.152:34828 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:42 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:43 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:45 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:1.787s]
+1404-06-27 21:49:45 | INFO | app.services.product_search | Product search completed in 4.922s for query: آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چن...
+1404-06-27 21:49:45 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t765-ab008a24-99b6-4e19-927e-ef712ee3da32", "messages": [{"type": "text", "content": "آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چند فروشگاه با ضمانت دارد؟"}]} | response_body={"message": null, "base_random_keys": ["dbgtti"], "member_random_keys": null}
+1404-06-27 21:49:45 | INFO | 10.0.132.154:48404 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:45 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t492-fb134e11-082a-4d81-b748-297d63dc8f4b", "messages": [{"type": "text", "content": "حداقل قیمت در این پایه برای تابلو کاشی طرح دیوارکوب پازلی مجموعه 2 عددی چقدر است؟"}]} | response_body={"message": "سیستم قیمت‌یابی هنوز پیاده‌سازی نشده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:49:45 | INFO | 10.0.160.152:49772 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:45 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t830-22143091-5bb8-421c-acc7-5047d05bbeac", "messages": [{"type": "text", "content": "تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟"}]} | response_body={"message": "Tai هنوز برای این درخواست سناریوی بعدی را پیاده‌سازی نکرده است.", "base_random_keys": null, "member_random_keys": null}
+1404-06-27 21:49:45 | INFO | 10.0.173.126:38214 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:51 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:52 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:54 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.308s]
+1404-06-27 21:49:54 | INFO | app.services.product_search | Product search completed in 4.375s for query: لطفاً درباره ظرفیت ماگ سرامیکی دسته رنگی طرح نشانگ...
+1404-06-27 21:49:54 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t377-67109a46-806d-4b3c-9adc-8e35ac044e65", "messages": [{"type": "text", "content": "لطفاً درباره ظرفیت ماگ سرامیکی دسته رنگی طرح نشانگر سوخت – Coffee Fuel Gauge – اطلاعات بیشتری بدهید و بفرمایید که این ماگ چه ظرفیتی دارد؟"}]} | response_body={"message": null, "base_random_keys": ["rkxnmk"], "member_random_keys": null}
+1404-06-27 21:49:54 | INFO | 10.0.174.70:57944 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:49:56 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/chat/completions "HTTP/1.1 200 OK"
+1404-06-27 21:49:57 | INFO | httpx | HTTP Request: POST https://turbo.torob.com/v1/embeddings "HTTP/1.1 200 OK"
+1404-06-27 21:49:59 | INFO | elastic_transport.transport | POST https://tailastic.darkube.app:443/products_embeddings/_search [status:200 duration:2.372s]
+1404-06-27 21:49:59 | INFO | app.services.product_search | Product search completed in 4.975s for query: آیا محصول باکس 60لیتری سایز همه مدل سایز - نارنجی ...
+1404-06-27 21:49:59 | INFO | app.request | HTTP POST /chat | status=200 | request_body={"chat_id": "t313-a7935ca8-b766-44e6-95a2-631e7f0da730", "messages": [{"type": "text", "content": "آیا محصول باکس 60لیتری سایز همه مدل سایز - نارنجی / ۱۰اینچ به صورت نو موجود است یا دست دوم؟"}]} | response_body={"message": null, "base_random_keys": ["dbhdms"], "member_random_keys": null}
+1404-06-27 21:49:59 | INFO | 10.0.160.152:38424 | POST /chat HTTP/1.1 | 200 OK
+1404-06-27 21:52:48 | INFO | app.request | HTTP GET /logs/ | status=200 | request_body=<empty> | response_body=["tai_20250918_180957.log"]
+1404-06-27 21:52:48 | INFO | 10.0.60.141:33404 | GET /logs/ HTTP/1.1 | 200 OK
