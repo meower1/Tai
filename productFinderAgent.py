@@ -500,7 +500,7 @@ if __name__ == "__main__":
     )
 
     # Mock user input
-    user_input = "من دنبال خرید تابلو نقاشی هدیه هنری مدل G0231 هستم."
+    user_input = "درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا."
 
     print("🚀 PRODUCT SEARCH AGENT TEST")
     print("=" * 60)

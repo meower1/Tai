@@ -5,6 +5,7 @@ import openai
 import json
 import logging
 import os
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -59,65 +60,236 @@ def get_openai_client() -> Optional[openai.OpenAI]:
     return _openai_client
 
 
-def clean_persian_query(raw_query: str) -> str:
+def clean_persian_query(raw_query: str) -> Tuple[str, bool]:
+    """Clean query and detect if it contains product models/codes."""
+    logger.debug(f"[DEBUG] clean_persian_query input: '{raw_query}'")
+
     if not raw_query or not raw_query.strip():
-        return ""
+        logger.debug("[DEBUG] Empty query, returning empty string")
+        return "", False
 
     prompt = (
-        "Clean the Persian product query by removing greetings, fillers, and slang words.\n"
+        "Clean the Persian product query by removing greetings, fillers, formal request phrases, and slang words.\n"
         "Convert any Persian digits (۰۱۲۳۴۵۶۷۸۹) to English digits (0123456789).\n"
-        "Return only the cleaned Persian product name, nothing else.\n\n"
+        "Also detect if the query contains product models, codes, or specific identifiers.\n"
+        "Return response in JSON format only:\n\n"
+        "{\n"
+        '  "cleaned_query": "cleaned Persian product name",\n'
+        '  "contains_model": true/false\n'
+        "}\n\n"
         "Rules:\n"
-        "- Remove: سلام، داداشم، لطفاً، میخوام، ممنون، تشکر\n"
-        "- Keep product codes, brands, colors, sizes\n"
+        "- Remove: سلام، داداشم، لطفاً، میخوام، ممنون، تشکر، درخواست، محصول، درخواست محصول\n"
+        "- Keep product codes, brands, colors, sizes, specific product attributes\n"
         "- Convert Persian numbers to English\n"
-        "- Output only the cleaned text\n\n"
+        "- Set contains_model=true if query has: مدل، کد، model, code, specific alphanumeric identifiers\n\n"
         "Examples:\n"
         "Input: سلام من یه میز قهوه ای کد ۲۲۵ میخوام داداشم\n"
-        "Output: میز قهوه ای کد 225\n\n"
+        'Output: {"cleaned_query": "میز قهوه ای کد 225", "contains_model": true}\n\n'
         "Input: لطفاً گوشی سامسونگ A۵۲ برام پیدا کن\n"
-        "Output: گوشی سامسونگ A52\n\n"
+        'Output: {"cleaned_query": "گوشی سامسونگ A52", "contains_model": true}\n\n'
+        "Input: درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا\n"
+        'Output: {"cleaned_query": "فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا", "contains_model": false}\n\n'
+        "Input: یه کفش آدیداس مشکی میخوام\n"
+        'Output: {"cleaned_query": "کفش آدیداس مشکی", "contains_model": false}\n\n'
         f"Input: {raw_query}\n"
         "Output:"
     )
 
+    logger.debug(f"[DEBUG] LLM prompt prepared, length: {len(prompt)} chars")
+
     client = get_openai_client()
     if not client:
-        return convert_persian_numbers(raw_query.strip())
+        # Fallback: simple regex-based detection
+        cleaned = convert_persian_numbers(raw_query.strip())
+        has_model = bool(
+            re.search(
+                r"(?:مدل|کد|model|code)\s*[A-Za-z0-9]+|[A-Za-z]\d{2,}",
+                cleaned,
+                re.IGNORECASE,
+            )
+        )
+        logger.debug(
+            f"[DEBUG] No OpenAI client, fallback - cleaned: '{cleaned}', has_model: {has_model}"
+        )
+        return cleaned, has_model
 
     try:
+        logger.debug("[DEBUG] Sending request to OpenAI chat completion...")
         response = client.chat.completions.create(
             model="gpt-4.1-mini",
             messages=[{"role": "user", "content": prompt}],
             temperature=0,
         )
+        logger.debug("[DEBUG] OpenAI response received")
 
-        cleaned_query = (
+        response_text = (
             response.choices[0].message.content.strip()
             if response.choices[0].message.content
             else ""
         )
-        return convert_persian_numbers(cleaned_query)
+        logger.debug(f"[DEBUG] LLM raw response: '{response_text}'")
+        logger.debug(f"[DEBUG] LLM response length: {len(response_text)} chars")
+
+        # Parse JSON response
+        try:
+            logger.debug("[DEBUG] Attempting to parse JSON response...")
+            result = json.loads(response_text)
+            logger.debug(f"[DEBUG] JSON parsed successfully: {result}")
+
+            cleaned_query = convert_persian_numbers(result.get("cleaned_query", ""))
+            contains_model = bool(result.get("contains_model", False))
+
+            logger.debug(
+                f"[DEBUG] After conversion - cleaned: '{cleaned_query}', contains_model: {contains_model}"
+            )
+            logger.debug(f"[DEBUG] Original vs cleaned query comparison:")
+            logger.debug(f"[DEBUG]   Original: '{raw_query}'")
+            logger.debug(f"[DEBUG]   Cleaned:  '{cleaned_query}'")
+            logger.debug(f"[DEBUG]   Changed:  {raw_query.strip() != cleaned_query}")
+
+            return cleaned_query, contains_model
+        except json.JSONDecodeError as je:
+            # Fallback if JSON parsing fails
+            logger.warning(f"[DEBUG] JSON parsing failed: {je}")
+            logger.warning(f"[DEBUG] Problematic JSON: '{response_text}'")
+            cleaned = convert_persian_numbers(response_text or raw_query.strip())
+            has_model = bool(
+                re.search(
+                    r"(?:مدل|کد|model|code)\s*[A-Za-z0-9]+|[A-Za-z]\d{2,}",
+                    cleaned,
+                    re.IGNORECASE,
+                )
+            )
+            logger.debug(
+                f"[DEBUG] Fallback after JSON error - cleaned: '{cleaned}', has_model: {has_model}"
+            )
+            return cleaned, has_model
 
     except Exception as e:
-        logger.error(f"Error cleaning query: {e}")
-        return convert_persian_numbers(raw_query.strip())
+        logger.error(f"[DEBUG] Error cleaning query: {e}")
+        cleaned = convert_persian_numbers(raw_query.strip())
+        has_model = bool(
+            re.search(
+                r"(?:مدل|کد|model|code)\s*[A-Za-z0-9]+|[A-Za-z]\d{2,}",
+                cleaned,
+                re.IGNORECASE,
+            )
+        )
+        logger.debug(
+            f"[DEBUG] Exception fallback - cleaned: '{cleaned}', has_model: {has_model}"
+        )
+        return cleaned, has_model
+
+
+def extract_product_codes(text: str) -> List[str]:
+    """Extract product codes/models from text using regex patterns."""
+    logger.debug(f"[DEBUG] extract_product_codes input: '{text}'")
+
+    if not text:
+        logger.debug("[DEBUG] Empty text, returning empty list")
+        return []
+
+    # Convert Persian numbers first
+    text = convert_persian_numbers(text)
+    logger.debug(f"[DEBUG] After Persian number conversion: '{text}'")
+
+    patterns = [
+        r"(?:مدل|مدر|model)\s*([A-Za-z0-9]+)",  # مدل G0231
+        r"(?:کد|کود|code)\s*([A-Za-z0-9]+)",  # کد D14
+        r"\b([A-Za-z]\d{2,})\b",  # G0231, A52, D14
+        r"\b([A-Za-z]{2,}\d+)\b",  # iPhone12, Samsung123
+    ]
+
+    codes = []
+    for i, pattern in enumerate(patterns):
+        matches = re.findall(pattern, text, re.IGNORECASE)
+        logger.debug(f"[DEBUG] Pattern {i+1} ('{pattern}') found: {matches}")
+        codes.extend(matches)
+
+    # Remove duplicates and filter short codes
+    filtered_codes = list(dict.fromkeys([code for code in codes if len(code) >= 2]))
+    logger.debug(f"[DEBUG] Final extracted codes: {filtered_codes}")
+    return filtered_codes
+
+
+def evaluate_model_match(
+    products: List[Dict[str, Any]], user_codes: List[str]
+) -> Optional[Dict[str, Any]]:
+    """Evaluate vector search results to find exact model/code matches."""
+    logger.debug(
+        f"[DEBUG] evaluate_model_match - user_codes: {user_codes}, num_products: {len(products)}"
+    )
+
+    if not products or not user_codes:
+        logger.debug("[DEBUG] No products or no user codes, returning None")
+        return None
+
+    # Check each product for exact code matches
+    for i, product in enumerate(products):
+        product_id = product.get("id", "unknown")
+        logger.debug(f"[DEBUG] Checking product {i+1}/{len(products)}: {product_id}")
+
+        product_text = ""
+
+        # Combine relevant text fields
+        for field in [
+            "persian_name",
+            "english_name",
+            "extra_features_text",
+            "combined_text",
+        ]:
+            value = product.get(field, "")
+            if value:
+                product_text += f" {value}"
+
+        logger.debug(
+            f"[DEBUG] Product {product_id} combined text: '{product_text[:100]}...'"
+        )
+
+        # Extract codes from product text
+        product_codes = extract_product_codes(product_text)
+        logger.debug(f"[DEBUG] Product {product_id} extracted codes: {product_codes}")
+
+        # Check for exact matches
+        for user_code in user_codes:
+            for prod_code in product_codes:
+                if user_code.upper() == prod_code.upper():
+                    logger.info(
+                        f"[DEBUG] ✅ EXACT MATCH FOUND: user code '{user_code}' matches product code '{prod_code}' in product {product_id}"
+                    )
+                    return product
+                else:
+                    logger.debug(f"[DEBUG] No match: '{user_code}' != '{prod_code}'")
+
+    # No exact match found, return None (will fallback to first vector result)
+    logger.debug("[DEBUG] ❌ No exact model match found, returning None for fallback")
+    return None
 
 
 def generate_embedding(text: str) -> List[float]:
+    logger.debug(f"[DEBUG] generate_embedding input: '{text}'")
+    logger.debug(f"[DEBUG] Input text length: {len(text)} chars")
+
     client = get_openai_client()
     if not client:
+        logger.debug("[DEBUG] No OpenAI client available for embedding")
         return []
 
     try:
+        logger.debug("[DEBUG] Sending request to OpenAI embeddings...")
         response = client.embeddings.create(
             model="text-embedding-3-small",
             input=text,
         )
-        return response.data[0].embedding
+        logger.debug("[DEBUG] OpenAI embeddings response received")
+
+        embedding = response.data[0].embedding
+        logger.debug(f"[DEBUG] Generated embedding length: {len(embedding)}")
+        logger.debug(f"[DEBUG] Embedding sample (first 5): {embedding[:5]}")
+        return embedding
 
     except Exception as e:
-        logger.error(f"Error generating embedding: {e}")
+        logger.error(f"[DEBUG] Error generating embedding: {e}")
         return []
 
 
@@ -139,47 +311,157 @@ def search_products_by_vector(
 ) -> List[Dict[str, Any]]:
     es_client = get_elasticsearch_client()
     if not es_client:
+        logger.debug("[DEBUG] No Elasticsearch client available")
         return []
 
     try:
         global _index_name
         index_name = os.getenv("ELASTICSEARCH_INDEX", _index_name)
+        logger.debug(f"[DEBUG] Using Elasticsearch index: {index_name}")
 
         query_body = build_vector_search_query(query_embedding, top_k)
+        logger.debug(
+            f"[DEBUG] Elasticsearch query body prepared, requesting top {top_k} results"
+        )
+
         result = es_client.search(index=index_name, body=query_body)
+        logger.debug("[DEBUG] Elasticsearch search completed")
 
         hits = result.get("hits", {}).get("hits", [])
-        return [hit["_source"] for hit in hits]
+        logger.debug(f"[DEBUG] Elasticsearch returned {len(hits)} hits")
+
+        # Log detailed information about all results
+        products = []
+        for i, hit in enumerate(hits):
+            source = hit["_source"]
+            score = hit.get("_score", 0)
+            product_id = source.get("id", "unknown")
+            persian_name = source.get("persian_name", "N/A")
+
+            logger.debug(
+                f"[DEBUG] Result {i+1}/{len(hits)}: score={score:.6f}, id={product_id}, name='{persian_name}'"
+            )
+
+            # Check if this is the expected product
+            if product_id == "qamhdc":
+                logger.debug(
+                    f"[DEBUG] *** FOUND EXPECTED PRODUCT 'qamhdc' at position {i+1} with score {score:.6f} ***"
+                )
+
+            products.append(source)
+
+        # Special check: Is qamhdc in the results at all?
+        qamhdc_found = any(p.get("id") == "qamhdc" for p in products)
+        if not qamhdc_found:
+            logger.debug(
+                "[DEBUG] *** WARNING: Expected product 'qamhdc' NOT FOUND in top results ***"
+            )
+        else:
+            qamhdc_position = next(
+                (i + 1 for i, p in enumerate(products) if p.get("id") == "qamhdc"), None
+            )
+            logger.debug(
+                f"[DEBUG] Expected product 'qamhdc' found at position {qamhdc_position}"
+            )
+
+        return products
 
     except Exception as e:
-        logger.error(f"Error searching products: {e}")
+        logger.error(f"[DEBUG] Error searching products: {e}")
         return []
 
 
 def search(user_input: str, top_k: int = 10) -> Tuple[str, Dict[str, Any], str]:
     try:
-        cleaned_query = clean_persian_query(user_input)
+        logger.debug(f"[DEBUG] ========== SEARCH START ==========")
+        logger.debug(f"[DEBUG] User input: '{user_input}'")
+        logger.debug(f"[DEBUG] top_k: {top_k}")
+
+        # Get cleaned query and model detection flag
+        cleaned_query, contains_model = clean_persian_query(user_input)
+        logger.debug(
+            f"[DEBUG] After cleaning - query: '{cleaned_query}', contains_model: {contains_model}"
+        )
 
         if not cleaned_query:
+            logger.debug("[DEBUG] Empty cleaned query, returning empty result")
             return "", {}, ""
 
         query_embedding = generate_embedding(cleaned_query)
+        logger.debug(
+            f"[DEBUG] Generated embedding length: {len(query_embedding) if query_embedding else 0}"
+        )
 
         if not query_embedding:
+            logger.debug("[DEBUG] No embedding generated, returning empty result")
             return "", {}, cleaned_query
 
-        products = search_products_by_vector(query_embedding, top_k)
+        # Get more results if we need to evaluate for model matches
+        search_k = max(top_k, 5) if contains_model else top_k
+        logger.debug(
+            f"[DEBUG] Searching with k={search_k} (contains_model={contains_model})"
+        )
+
+        products = search_products_by_vector(query_embedding, search_k)
+        logger.debug(f"[DEBUG] Vector search returned {len(products)} products")
 
         if not products:
+            logger.debug("[DEBUG] No products found, returning empty result")
             return "", {}, cleaned_query
 
-        top_product = products[0]
-        top_id = top_product.get("id", "")
+        # Log top few products for debugging
+        for i, product in enumerate(products[:3]):
+            product_id = product.get("id", "unknown")
+            persian_name = product.get("persian_name", "N/A")
+            logger.debug(f"[DEBUG] Product {i+1}: {product_id} - '{persian_name}'")
 
+        # If query contains model codes, try to find exact match
+        if contains_model:
+            logger.debug(
+                "[DEBUG] 🔍 Model detected, extracting codes from cleaned query..."
+            )
+            user_codes = extract_product_codes(cleaned_query)
+            logger.debug(f"[DEBUG] User codes extracted: {user_codes}")
+
+            if user_codes:
+                logger.debug(
+                    "[DEBUG] 🔍 Evaluating products for exact model matches..."
+                )
+                exact_match = evaluate_model_match(products, user_codes)
+                if exact_match:
+                    top_product = exact_match
+                    top_id = exact_match.get("id", "")
+                    logger.info(
+                        f"[DEBUG] ✅ Model-aware search found exact match: {top_id} for codes: {user_codes}"
+                    )
+                else:
+                    # No exact match, fall back to first vector result
+                    top_product = products[0]
+                    top_id = top_product.get("id", "")
+                    logger.info(
+                        f"[DEBUG] ⚠️  Model-aware search fell back to vector result: {top_id}"
+                    )
+            else:
+                # Model detected but no codes extracted, use vector result
+                top_product = products[0]
+                top_id = top_product.get("id", "")
+                logger.debug(
+                    f"[DEBUG] 🤷 Model detected but no codes extracted, using vector result: {top_id}"
+                )
+        else:
+            # No model detected, use regular vector search result
+            top_product = products[0]
+            top_id = top_product.get("id", "")
+            logger.debug(
+                f"[DEBUG] 📊 No model detected, using regular vector result: {top_id}"
+            )
+
+        logger.debug(f"[DEBUG] ========== SEARCH END ==========")
+        logger.debug(f"[DEBUG] Final result: {top_id}")
         return top_id, top_product, cleaned_query
 
     except Exception as e:
-        logger.error(f"Error in search: {e}")
+        logger.error(f"[DEBUG] ❌ Error in search: {e}")
         return "", {}, ""
 
 

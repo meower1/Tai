@@ -1,4 +1,5 @@
 """Centralized logging configuration for the Tai application."""
+
 from __future__ import annotations
 
 import logging
@@ -107,6 +108,11 @@ def _build_logging_config() -> Dict[str, Any]:
             "app.request": {
                 "handlers": ["console", "file"],
                 "level": "INFO",
+                "propagate": False,
+            },
+            "app.services.product_search": {
+                "handlers": ["console", "file"],
+                "level": "DEBUG",
                 "propagate": False,
             },
         },
