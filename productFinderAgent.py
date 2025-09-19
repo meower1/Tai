@@ -500,9 +500,7 @@ if __name__ == "__main__":
     )
 
     # Mock user input
-    user_input = (
-        "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
-    )
+    user_input = "من دنبال خرید تابلو نقاشی هدیه هنری مدل G0231 هستم."
 
     print("🚀 PRODUCT SEARCH AGENT TEST")
     print("=" * 60)

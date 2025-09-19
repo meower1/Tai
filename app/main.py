@@ -8,7 +8,7 @@ from app.api.chat import router as chat_router
 from app.api.logs import router as logs_router
 from app.core.logging_config import configure_logging
 from app.core.request_logging import RequestResponseLoggerMiddleware
-from app.services.product_search import initialize_product_agent
+from app.services.product_search import initialize_search_system
 
 APP_METADATA = {
     "title": "Tai Shopping Assistant",
@@ -36,12 +36,12 @@ def create_application() -> FastAPI:
     @app.on_event("startup")
     async def log_startup() -> None:
         logger.info("Application startup complete - logging to %s", LOG_FILE_PATH)
-        # Initialize the ProductSearchAgent
-        if initialize_product_agent():
-            logger.info("ProductSearchAgent initialized successfully")
+        # Initialize the search system
+        if initialize_search_system():
+            logger.info("Product search system initialized successfully")
         else:
             logger.warning(
-                "Failed to initialize ProductSearchAgent - product search will be disabled"
+                "Failed to initialize product search system - product search will be disabled"
             )
 
     return app

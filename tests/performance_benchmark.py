@@ -9,7 +9,7 @@ from typing import Dict, Any, List, Tuple, Optional
 from datetime import datetime
 import json
 
-from app.services.product_search import get_product_agent, initialize_product_agent
+from app.services.product_search import search, initialize_search_system
 from app.services.chat_logic import build_chat_response
 
 
@@ -18,28 +18,18 @@ class PerformanceBenchmark:
 
     def __init__(self):
         self.results = []
-        self.agent = None
-        self._ensure_agent_initialized()
+        self._ensure_search_system_initialized()
 
-    def _ensure_agent_initialized(self):
-        """Ensure the product agent is initialized."""
-        self.agent = get_product_agent()
-        if not self.agent:
-            print("Initializing ProductSearchAgent...")
-            if initialize_product_agent():
-                self.agent = get_product_agent()
-                print("✅ ProductSearchAgent initialized successfully")
-            else:
-                print("❌ Failed to initialize ProductSearchAgent")
-                raise RuntimeError(
-                    "Cannot run performance tests without ProductSearchAgent"
-                )
+    def _ensure_search_system_initialized(self):
+        """Ensure the search system is initialized."""
+        if not initialize_search_system():
+            print("❌ Failed to initialize search system")
+            raise RuntimeError("Cannot run performance tests without search system")
+        else:
+            print("✅ Search system initialized successfully")
 
     def benchmark_search_query(self, query: str, iterations: int = 5) -> Dict[str, Any]:
         """Benchmark a single search query with multiple iterations."""
-        if not self.agent:
-            raise RuntimeError("ProductSearchAgent not available")
-
         print(f"🔍 Benchmarking query: {query[:50]}...")
 
         timings = []
@@ -50,8 +40,8 @@ class PerformanceBenchmark:
             try:
                 start_time = time.time()
 
-                # Perform the search
-                top_id, top_doc, timing_details = self.agent.search(query, top_k=10)
+                # Perform the search using the new functional approach
+                top_id, top_doc, cleaned_query = search(query, top_k=10)
 
                 end_time = time.time()
                 total_time = end_time - start_time
@@ -63,7 +53,7 @@ class PerformanceBenchmark:
                         "total_time": total_time,
                         "found_result": bool(top_id),
                         "result_id": top_id,
-                        "timing_details": timing_details,
+                        "cleaned_query": cleaned_query,
                     }
                 )
 
