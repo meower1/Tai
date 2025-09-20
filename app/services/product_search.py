@@ -43,7 +43,9 @@ class SearchAgent:
             logger.info("Elasticsearch client initialized for search agent")
         elif es_host:
             self.es_client = Elasticsearch(es_host)
-            logger.info("Elasticsearch client initialized without auth for search agent")
+            logger.info(
+                "Elasticsearch client initialized without auth for search agent"
+            )
         else:
             logger.warning("Elasticsearch URL not configured; product search disabled")
 
@@ -164,7 +166,9 @@ class SearchAgent:
             response_text = response.choices[0].message.content.strip()
             refined_result = json.loads(response_text)
 
-            refined_products = refined_result.get("products", initial_result["products"])
+            refined_products = refined_result.get(
+                "products", initial_result["products"]
+            )
             normalized_products: List[Dict[str, Any]] = []
             seen_ids: set[str] = set()
 
@@ -238,9 +242,7 @@ class SearchAgent:
                 "contains_product_code": bool(
                     result.get("contains_product_code", False)
                 ),
-                "asked_extra_features": bool(
-                    result.get("asked_extra_features", False)
-                ),
+                "asked_extra_features": bool(result.get("asked_extra_features", False)),
             }
         except (json.JSONDecodeError, Exception) as exc:
             logger.error("Error analyzing query: %s", exc)
@@ -279,6 +281,7 @@ Number of shops or stock status
 Availability in a specific city or region
 
 → If features are only mentioned as product description (e.g., “3-seater”, “multiple colors”, “can be shipped nationwide”), this is part of the cleaned_query and does not count as extra features.
+- پس کرایه is not a feature ex: سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون. this example does not ask about extra feature
 
 Output format:
 

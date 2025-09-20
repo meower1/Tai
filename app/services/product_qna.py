@@ -40,7 +40,9 @@ class ProductFeatureAgent:
             logger.info("Elasticsearch client initialized for feature agent")
         elif es_host:
             self.es_client = Elasticsearch(es_host)
-            logger.info("Elasticsearch client initialized without auth for feature agent")
+            logger.info(
+                "Elasticsearch client initialized without auth for feature agent"
+            )
         else:
             logger.warning("Elasticsearch URL not configured; feature answers disabled")
 
@@ -149,13 +151,21 @@ class ProductFeatureAgent:
         members_keys = record.get("members", [])
         members_data = self.get_members_data(members_keys)
 
-        shop_ids = [member.get("shop_id") for member in members_data if member.get("shop_id")]
+        shop_ids = [
+            member.get("shop_id") for member in members_data if member.get("shop_id")
+        ]
         shops_lookup = self.get_shops_lookup(shop_ids)
 
-        city_ids = [shops_lookup[shop_id].get("city_id") for shop_id in shops_lookup if shops_lookup[shop_id].get("city_id")]
+        city_ids = [
+            shops_lookup[shop_id].get("city_id")
+            for shop_id in shops_lookup
+            if shops_lookup[shop_id].get("city_id")
+        ]
         cities_lookup = self.get_cities_lookup(city_ids)
 
-        return self._product_agent_core(record, query, members_data, shops_lookup, cities_lookup)
+        return self._product_agent_core(
+            record, query, members_data, shops_lookup, cities_lookup
+        )
 
     def _product_agent_core(
         self,
@@ -227,8 +237,13 @@ User Question: {query}
 ---
 Instructions:
 - If the question is about product features (like size, color, material, etc.), answer ONLY based on Extra Features, in natural language.
+- questions regarding color can vary, for example how many colors does this product have whats the background color of this product
+- example: لطفاً می‌توانید بفرمایید که رنگ پس‌زمینهٔ فرش ماشینی مدرن و پتینه کد 40108sn نقره ای سرمه ای فرش سیزان شامل چه رنگ‌هایی است؟
 - If the question is about price or sellers (like "how much is it?" or "where to buy?"), answer ONLY with the numeric price (int or float). 
-  Do not include currency symbols, text, or units. Just output the number.
+- example: میز جلو مبلی اسمردیس مدل J131 از چه موادی ساخته شده است؟
+- example: این ست کابینت و روشویی دلفین مدل ZN-R13-W-6040 به همراه آینه و باکس در چند فروشگاه موجود است؟
+- example: تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟
+- Do not include currency symbols, text, or units. Just output the number.
 - If the question is about how many stores have this product, answer based on the count of seller stores in members.
 - If multiple prices exist, return the lowest price as a number.
 - If the information is missing, reply: "This information is not available."

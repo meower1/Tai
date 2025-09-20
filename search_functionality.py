@@ -370,7 +370,7 @@ Output:"""
             return []
 
     def _vector_search(
-        self, embedding: List[float], top_k: int = 3
+        self, embedding: List[float], top_k: int = 5
     ) -> List[Dict[str, Any]]:
         """Perform vector search using Elasticsearch."""
         if not self.es_client or not embedding:
@@ -384,7 +384,7 @@ Output:"""
                     "field": "embedding",
                     "query_vector": embedding,
                     "k": top_k,
-                    "num_candidates": top_k * 3,
+                    "num_candidates": top_k * 5,
                 },
                 "_source": {"excludes": ["embedding"]},
                 "size": top_k,
@@ -428,6 +428,8 @@ def search_products(query: str) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     # Test scenario
-    test_query = "من به پایه دیواری مدلی برایت F3010 که مناسب تلویزیون‌های سایز ۱۷ تا ۵۵ اینچ باشد، نیاز دارم."
+    test_query = (
+        "شمع تزیینی شمعدونی پیچی سبز با ارتفاع ۲۵ سانتی‌متر که ۱ عددی است را می‌خواهم."
+    )
     result = search_products(test_query)
     print(json.dumps(result, ensure_ascii=False, indent=2))

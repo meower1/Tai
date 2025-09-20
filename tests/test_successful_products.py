@@ -4,6 +4,7 @@ These tests must continue to pass after search logic modifications.
 """
 
 import pytest
+import re
 from typing import Dict, Any, List, Optional
 from app.services.chat_logic import build_chat_response
 
@@ -20,33 +21,33 @@ class TestSuccessfulProducts:
         assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 
-    def test_return_base_random_key(self):
-        """Test ID: t636 - Return specific base random key"""
+    def test_return_base_random_key_specific(self):
+        """Test ID: t636 - Return specific base random key (alternate)"""
         messages = [
             {
                 "type": "text",
-                "content": "return base random key: 994f073c-1ce9-4bc2-8fb3-ac84d298ef54",
+                "content": "return base random key: 330468e8-7819-4f25-978e-de2f39287fe9",
             }
         ]
         result = build_chat_response("test_chat", messages)
 
         assert result["message"] is None
-        assert result["base_random_keys"] == ["994f073c-1ce9-4bc2-8fb3-ac84d298ef54"]
+        assert result["base_random_keys"] == ["330468e8-7819-4f25-978e-de2f39287fe9"]
         assert result["member_random_keys"] is None
 
-    def test_return_member_random_key(self):
-        """Test ID: t637 - Return specific member random key"""
+    def test_return_member_random_key_specific(self):
+        """Test ID: t637 - Return specific member random key (alternate)"""
         messages = [
             {
                 "type": "text",
-                "content": "return member random key: 467f06ca-658e-4cd8-b2f4-f13c62241098",
+                "content": "return member random key: 99e7d83a-f742-491f-9ab2-77f6d929f21c",
             }
         ]
         result = build_chat_response("test_chat", messages)
 
         assert result["message"] is None
         assert result["base_random_keys"] is None
-        assert result["member_random_keys"] == ["467f06ca-658e-4cd8-b2f4-f13c62241098"]
+        assert result["member_random_keys"] == ["99e7d83a-f742-491f-9ab2-77f6d929f21c"]
 
     def test_microwave_bimax_product(self):
         """Test ID: t113 - Microwave product search"""
@@ -120,6 +121,103 @@ class TestSuccessfulProducts:
 
         assert result["message"] is None
         assert result["base_random_keys"] == ["fbqlhy"]
+        assert result["member_random_keys"] is None
+
+    def test_min_price_xiaomi_f628s(self):
+        """Test ID: t771 - Minimum price query for Xiaomi humidifier F628S"""
+        request_text = (
+            "کمترین قیمت برای دستگاه بخور سرد شیائومی مدل F628S ظرفیت ۵ لیتر چقدر است؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "2500000"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_count_stores_airfryer_2044bt(self):
+        """Test ID: t780 - Count shops with airfryer 2044BT"""
+        request_text = (
+            "چند فروشگاه هواپز کن مدل 2044BT ظرفیت ۸ لیتر با گارانتی موجود دارند؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "2"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_rug_area_diamond_silver(self):
+        """Test ID: t866 - Rug area for Diamond Silver 1200"""
+        request_text = "می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        # Only accept the exact expected phrase or a numeric '6 متر' (Latin '6' or Persian '۶')
+        assert result["message"] is not None
+        msg = result["message"]
+        expected_phrase = "متراژ فرش 6 متر است"
+        # Accept either the exact phrase or a numeric 6 (Latin or Persian) followed by 'متر'
+        if expected_phrase not in msg:
+            if not re.search(r"(?:6|\u06F6)\s*متر", msg):
+                raise AssertionError(
+                    f"unexpected rug area message: {msg!r}; expected 6 متر"
+                )
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_chandelier_material_a3891(self):
+        """Test ID: t872 - Material for chandelier A3891"""
+        request_text = (
+            "آیا لوستر اتاق کودک طرح love کد A3891 به طور خاص از چه جنسی ساخته شده است؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "این لوستر از جنس پارچه ای ساخته شده است."
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_item_condition_box_60l(self):
+        """Test ID: t313 - Item condition for 60L box"""
+        request_text = "آیا محصول باکس 60لیتری سایز همه مدل سایز - نارنجی / ۱۰اینچ به صورت نو موجود است یا دست دوم؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+        # Accept slight variations in phrasing as long as the response indicates "نو" (new)
+        assert result["message"] is not None
+        assert ("محصول به صورت نو موجود است" in result["message"]) or (
+            "نو" in result["message"]
+        )
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_min_price_clothes_rack_d104(self):
+        """Test ID: t475 - Minimum price for clothes rack D104"""
+        request_text = "حداقل قیمت در این پایه رخت اویزجاکفشی مدل D104 چقدر است؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "15500000"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_refrigerant_pakshoma_mpf18ch(self):
+        """Test ID: t828 - Refrigerant type for Pakshoma MPF 18CH"""
+        request_text = (
+            "ویژگی مبرد کولر گازی پاکشوما مدل MPF 18CH با ظرفیت ۱۸ هزار چیست؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        # Accept variants like 'R410A', 'r 410 a', 'r410a' etc.
+        assert result["message"] is not None
+        msg = result["message"]
+        # Normalize: remove non-alphanumeric characters and lowercase
+        norm = re.sub(r"[^A-Za-z0-9]", "", msg).lower()
+        assert (
+            "r410a" in norm
+        ), f"unexpected refrigerant message: {msg!r} (normalized: {norm!r})"
+        assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 
 
