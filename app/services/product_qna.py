@@ -256,7 +256,7 @@ Instructions:
 def is_feature_or_price_question(query: str) -> bool:
     """
     Detect if a query is asking about specific product features, pricing, city-specific queries,
-    shop counts, or warranty information.
+    shop counts, or warranty or guarantee information.
 
     Returns True if it's a detailed question about an already found product,
     False if it's a general product search query.

@@ -1,72 +1,262 @@
-from typing import Optional
+from __future__ import annotations
+import json
+import logging
+import os
+from typing import Optional, Dict, Any
 import pandas as pd
-from langchain import LLMChain, PromptTemplate
-from langchain.chat_models import ChatOpenAI
+from elasticsearch import Elasticsearch
+import openai
+from dotenv import load_dotenv
+
+load_dotenv()
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 
-def product_agent(
-    record: dict,
-    query: str,
-    openai_api_key: str,
-    openai_base_url: Optional[str] = None,
-    llm=None,
-    members_df: Optional[pd.DataFrame] = None,
-    model: str = "gpt-4.1-mini",
-    temperature: float = 0.1,
-) -> str:
-    if llm is None:
-        llm = ChatOpenAI(
-            api_key=openai_api_key,
-            model=model,
-            temperature=temperature,
-            base_url=openai_base_url,
-        )
+class ProductFeatureAgent:
+    """Enhanced product feature Q&A agent using Elasticsearch for data retrieval."""
 
-    # Prepare extra_features string
-    extra_features = record.get("extra_features", "{}")
-    # extra_features might be a JSON string, parse if needed
-    if isinstance(extra_features, str):
-        import json
+    def __init__(self):
+        self.es_client: Optional[Elasticsearch] = None
+        self.openai_client: Optional[openai.OpenAI] = None
+        self._setup_clients()
+
+    def _setup_clients(self) -> None:
+        """Initialize Elasticsearch and OpenAI clients."""
+        # Setup Elasticsearch
+        es_host = os.getenv("ELASTICSEARCH_URL")
+        es_user = os.getenv("ELASTICSEARCH_USERNAME")
+        es_password = os.getenv("ELASTICSEARCH_PASSWORD")
+
+        if es_host and es_user and es_password:
+            self.es_client = Elasticsearch(
+                hosts=[es_host],
+                basic_auth=(es_user, es_password),
+                verify_certs=False,
+                ssl_show_warn=False,
+                request_timeout=30,
+                retry_on_timeout=True,
+                max_retries=3,
+            )
+            logger.info(f"Elasticsearch client initialized: {es_host}")
+
+        # Setup OpenAI
+        api_key = os.getenv("OPENAI_API_KEY")
+        base_url = os.getenv("OPENAI_BASE_URL")
+
+        if api_key:
+            self.openai_client = openai.OpenAI(
+                api_key=api_key,
+                base_url=base_url if base_url else None,
+            )
+            logger.info("OpenAI client initialized")
+
+    def get_product_by_id(self, product_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve product record from Elasticsearch by product ID."""
+        if not self.es_client:
+            logger.error("Elasticsearch client not initialized")
+            return None
 
         try:
-            extra_features_dict = json.loads(extra_features)
-        except Exception:
-            extra_features_dict = {}
-    else:
-        extra_features_dict = extra_features
+            index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
 
-    extra_features_str = "\n".join(
-        f"- {key}: {value}" for key, value in extra_features_dict.items() if value
-    )
+            # Search for the product by ID
+            query_body = {
+                "query": {"term": {"id": product_id}},
+                "_source": {"excludes": ["embedding"]},
+                "size": 1,
+            }
 
-    # Prepare members string from members_df using keys in record['members']
-    members_keys = record.get("members", [])
-    members_str_lines = []
-    if members_df is not None and len(members_keys) > 0:
-        for key in members_keys:
-            member_row = members_df[members_df["random_key"] == key]
-            if not member_row.empty:
-                shop_id = member_row.iloc[0].get("shop_id", "Unknown")
-                price = member_row.iloc[0].get("price", "N/A")
-                members_str_lines.append(f"- {shop_id}: {price} Toman")
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
 
-    members_str = "\n".join(members_str_lines)
+            if hits:
+                return hits[0]["_source"]
+            else:
+                logger.warning(f"Product with ID {product_id} not found")
+                return None
 
-    # Prepare prompt template
-    template = """
-You are a product assistant. 
+        except Exception as e:
+            logger.error(f"Error retrieving product by ID {product_id}: {e}")
+            return None
+
+    def get_members_data(self, member_keys: list) -> pd.DataFrame:
+        """Retrieve members data from Elasticsearch."""
+        if not self.es_client or not member_keys:
+            return pd.DataFrame()
+
+        try:
+            index_name = os.getenv("ELASTICSEARCH_MEMBERS_INDEX", "members")
+
+            # Search for members by random_key
+            query_body = {
+                "query": {"terms": {"random_key": member_keys}},
+                "size": len(member_keys),
+            }
+
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+
+            members_data = [hit["_source"] for hit in hits]
+            return pd.DataFrame(members_data)
+
+        except Exception as e:
+            logger.error(f"Error retrieving members data: {e}")
+            return pd.DataFrame()
+
+    def get_shops_data(self) -> pd.DataFrame:
+        """Retrieve shops data from Elasticsearch."""
+        if not self.es_client:
+            return pd.DataFrame()
+
+        try:
+            index_name = os.getenv("ELASTICSEARCH_SHOPS_INDEX", "shops")
+
+            # Get all shops (you might want to paginate this for large datasets)
+            query_body = {"query": {"match_all": {}}, "size": 10000}  # Adjust as needed
+
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+
+            shops_data = [hit["_source"] for hit in hits]
+            return pd.DataFrame(shops_data)
+
+        except Exception as e:
+            logger.error(f"Error retrieving shops data: {e}")
+            return pd.DataFrame()
+
+    def get_cities_data(self) -> pd.DataFrame:
+        """Retrieve cities data from Elasticsearch."""
+        if not self.es_client:
+            return pd.DataFrame()
+
+        try:
+            index_name = os.getenv("ELASTICSEARCH_CITIES_INDEX", "cities")
+
+            # Get all cities
+            query_body = {"query": {"match_all": {}}, "size": 10000}  # Adjust as needed
+
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+
+            cities_data = [hit["_source"] for hit in hits]
+            return pd.DataFrame(cities_data)
+
+        except Exception as e:
+            logger.error(f"Error retrieving cities data: {e}")
+            return pd.DataFrame()
+
+    def answer_product_question(self, product_id: str, query: str) -> Optional[str]:
+        """
+        Answer questions about product features or sellers.
+
+        Args:
+            product_id: The product ID to query about
+            query: The user's question
+
+        Returns:
+            Answer string or None if error occurs
+        """
+        if not self.openai_client:
+            logger.error("OpenAI client not initialized")
+            return None
+
+        # Get product record
+        record = self.get_product_by_id(product_id)
+        if not record:
+            return "Product not found."
+
+        # Get related data
+        members_keys = record.get("members", [])
+        members_df = self.get_members_data(members_keys)
+        shops_df = self.get_shops_data()
+        cities_df = self.get_cities_data()
+
+        # Use the original product_agent logic
+        return self._product_agent_core(record, query, members_df, shops_df, cities_df)
+
+    def _product_agent_core(
+        self,
+        record: dict,
+        query: str,
+        members_df: pd.DataFrame,
+        shops_df: pd.DataFrame,
+        cities_df: pd.DataFrame,
+    ) -> str:
+        """Core product agent logic (adapted from original code)."""
+
+        # Prepare extra_features string
+        extra_features = record.get("extra_features", "{}")
+        if isinstance(extra_features, str):
+            try:
+                extra_features_dict = json.loads(extra_features)
+            except Exception:
+                extra_features_dict = {}
+        else:
+            extra_features_dict = extra_features
+
+        extra_features_str = "\n".join(
+            f"- {key}: {value}" for key, value in extra_features_dict.items() if value
+        )
+
+        # Prepare members string from members_df using keys in record['members']
+        members_keys = record.get("members", [])
+        members_str_lines = []
+
+        if (
+            not members_df.empty
+            and len(members_keys) > 0
+            and not shops_df.empty
+            and not cities_df.empty
+        ):
+            for key in members_keys:
+                member_row = members_df[members_df["random_key"] == key]
+                if not member_row.empty:
+                    shop_id = member_row.iloc[0].get("shop_id", "Unknown")
+                    price = member_row.iloc[0].get("price", "N/A")
+
+                    # Fetch has_warranty and city_id from shops_df
+                    shop_row = shops_df[shops_df["id"] == shop_id]
+                    has_warranty = False
+                    city_name = "Unknown"
+
+                    if not shop_row.empty:
+                        has_warranty = shop_row.iloc[0].get("has_warranty", False)
+                        city_id = shop_row.iloc[0].get("city_id", None)
+
+                        if city_id is not None and not cities_df.empty:
+                            city_row = cities_df[cities_df["id"] == city_id]
+                            if not city_row.empty:
+                                city_name = city_row.iloc[0].get("name", "Unknown")
+
+                    members_str_lines.append(
+                        f"- {shop_id}: {price} Toman, Warranty: {has_warranty}, City: {city_name}"
+                    )
+
+        members_str = "\n".join(members_str_lines)
+
+        # Add unique shop count to prompt context
+        unique_shop_count = len(
+            set([line.split(":")[0].strip() for line in members_str_lines])
+        )
+
+        # Prepare prompt template
+        template = f"""You are a product assistant. 
 You will be given a product record with two types of information:
 
 1. Extra Features → product specifications (e.g., color, size, material, etc.)
-2. Sellers → list of sellers and the prices they offer.
+2. Sellers → list of seller stores and the prices they offer.
 
 ---
 Product:
-- Name: {persian_name}
+- Name: {record.get("persian_name", "")}
 - Extra Features:
-{extra_features}
+{extra_features_str}
 - Sellers:
-{members}
+{members_str}
+
+Number of unique seller stores: {unique_shop_count}
 
 ---
 User Question: {query}
@@ -76,79 +266,62 @@ Instructions:
 - If the question is about product features (like size, color, material, etc.), answer ONLY based on Extra Features, in natural language.
 - If the question is about price or sellers (like "how much is it?" or "where to buy?"), answer ONLY with the numeric price (int or float). 
   Do not include currency symbols, text, or units. Just output the number.
+- If the question is about how many stores have this product, answer based on the count of seller stores in members.
 - If multiple prices exist, return the lowest price as a number.
 - If the information is missing, reply: "This information is not available."
 - Answers must be short and concise.
 """
 
-    prompt = PromptTemplate(
-        input_variables=["persian_name", "extra_features", "members", "query"],
-        template=template,
-    )
+        try:
+            response = self.openai_client.chat.completions.create(
+                model="gpt-4.1-mini",
+                messages=[{"role": "user", "content": template}],
+                temperature=0,
+            )
 
-    chain = LLMChain(llm=llm, prompt=prompt)
+            result = response.choices[0].message.content.strip()
+            return result
 
-    result = chain.run(
-        persian_name=record.get("persian_name", ""),
-        extra_features=extra_features_str,
-        members=members_str,
-        query=query,
-    )
-
-    return result.strip()
+        except Exception as e:
+            logger.error(f"Error in OpenAI API call: {e}")
+            return "Sorry, I couldn't process your question at the moment."
 
 
-# Example usage:
+# Convenience functions for external use
+_agent_instance = None
+
+
+def get_agent_instance() -> ProductFeatureAgent:
+    """Get singleton instance of ProductFeatureAgent."""
+    global _agent_instance
+    if _agent_instance is None:
+        _agent_instance = ProductFeatureAgent()
+    return _agent_instance
+
+
+def answer_product_question(product_id: str, query: str) -> Optional[str]:
+    """
+    Answer questions about product features or sellers.
+
+    Args:
+        product_id: The product ID to query about
+        query: The user's question
+
+    Returns:
+        Answer string or None if error occurs
+    """
+    agent = get_agent_instance()
+    return agent.answer_product_question(product_id, query)
 
 
 if __name__ == "__main__":
-    import pandas as pd
+    # Test the enhanced agent
+    agent = ProductFeatureAgent()
 
-    # Load members dataset
-    members_df = pd.read_parquet("data/members.parquet")
+    # Test with a sample product ID and query
+    test_product_id = "matdva"  # Example from your original code
+    test_query = "قیمت این محصول چقدر است؟"
 
-    # Example product record
-    record = {
-        "image_url": "https://image.torob.com/base/images/YM/2H/YM2H1f9-I1hAHgqk.jpg",
-        "random_key": "tlwrol",
-        "category_id": 1547,
-        "brand_id": -1,
-        "english_name": "",
-        "persian_name": "میز جلو مبلی اسمردیس مدل J131",
-        "extra_features": '{"material": "\\u0645\\u0644\\u0627\\u0645\\u06cc\\u0646\\u0647", "originality": "", "stock_status": "new", "number_of_pieces": ""}',
-        "members": ["ppickf"],
-    }
-    # Queries
-    feature_query = (
-        "کمترین قیمت برای دستگاه بخور سرد شیائومی مدل F628S ظرفیت ۵ لیتر چقدر است؟"
-    )
-    # price_query = "اقا قیمتش چنده"
-
-    # Run product_agent
-
-    openai_api_key = "trb-5e5dbed606284c68df-d9cc-401b-8fb5-dabe83edbcf8"
-    openai_base_url = "https://turbo.torob.com/v1"
-
-    answer1 = product_agent(
-        record,
-        feature_query,
-        openai_api_key=openai_api_key,
-        openai_base_url=openai_base_url,
-        members_df=members_df,
-    )
-    # answer2 = product_agent(
-    #     record,
-    #     price_query,
-    #     openai_api_key=openai_api_key,
-    #     openai_base_url=openai_base_url,
-    #     members_df=members_df,
-    # )
-
-    print(f"Feature Query Answer: {answer1}")
-    # print(f"Price Query Answer: {answer2}")
-
-    # Basic assertions
-    assert isinstance(answer1, str)
-    # assert isinstance(answer2, str)
-
-    print("Test passed.")
+    result = agent.answer_product_question(test_product_id, test_query)
+    print(f"Question: {test_query}")
+    print(f"Answer: {result}")
