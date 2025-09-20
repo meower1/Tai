@@ -592,6 +592,182 @@ def get_product_with_members(
         return None, []
 
 
+def fetch_shops_data(shop_ids: List[str]) -> List[Dict[str, Any]]:
+    """Fetch shop details including warranty and city information from Elasticsearch."""
+    logger.debug(
+        f"[DEBUG] fetch_shops_data for {len(shop_ids)} shop IDs: {shop_ids[:5]}..."
+    )
+
+    es_client = get_elasticsearch_client()
+    if not es_client:
+        logger.debug("[DEBUG] No Elasticsearch client available for shops data")
+        return []
+
+    try:
+        shops_index = os.getenv("ELASTICSEARCH_SHOPS_INDEX", "shops")
+        logger.debug(f"[DEBUG] Using shops index: {shops_index}")
+
+        # Query shops index for these shop IDs
+        query_body = {
+            "query": {"terms": {"id": shop_ids}},
+            "size": len(shop_ids),
+        }
+
+        result = es_client.search(index=shops_index, body=query_body)
+        hits = result.get("hits", {}).get("hits", [])
+
+        logger.debug(f"[DEBUG] Elasticsearch query for shops returned {len(hits)} hits")
+
+        shops_data = []
+        for hit in hits:
+            source = hit.get("_source", {})
+            shops_data.append(
+                {
+                    "id": source.get("id", ""),
+                    "name": source.get("name", ""),
+                    "has_warranty": source.get("has_warranty", False),
+                    "city_id": source.get("city_id", None),
+                    "score": source.get("score", 0),
+                }
+            )
+
+        logger.debug(f"[DEBUG] Found {len(shops_data)} shops data")
+        return shops_data
+
+    except Exception as e:
+        logger.error(f"[DEBUG] Error fetching shops data: {e}")
+        return []
+
+
+def fetch_cities_data(city_ids: List[int]) -> List[Dict[str, Any]]:
+    """Fetch city details from Elasticsearch."""
+    logger.debug(
+        f"[DEBUG] fetch_cities_data for {len(city_ids)} city IDs: {city_ids[:5]}..."
+    )
+
+    es_client = get_elasticsearch_client()
+    if not es_client:
+        logger.debug("[DEBUG] No Elasticsearch client available for cities data")
+        return []
+
+    try:
+        cities_index = os.getenv("ELASTICSEARCH_CITIES_INDEX", "cities")
+        logger.debug(f"[DEBUG] Using cities index: {cities_index}")
+
+        # Query cities index for these city IDs
+        query_body = {
+            "query": {"terms": {"id": city_ids}},
+            "size": len(city_ids),
+        }
+
+        result = es_client.search(index=cities_index, body=query_body)
+        hits = result.get("hits", {}).get("hits", [])
+
+        logger.debug(
+            f"[DEBUG] Elasticsearch query for cities returned {len(hits)} hits"
+        )
+
+        cities_data = []
+        for hit in hits:
+            source = hit.get("_source", {})
+            cities_data.append(
+                {
+                    "id": source.get("id", ""),
+                    "name": source.get("name", ""),
+                    "province": source.get("province", ""),
+                }
+            )
+
+        logger.debug(f"[DEBUG] Found {len(cities_data)} cities data")
+        return cities_data
+
+    except Exception as e:
+        logger.error(f"[DEBUG] Error fetching cities data: {e}")
+        return []
+
+
+def get_product_with_enhanced_members(
+    product_id: str,
+) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Get full product details with enhanced members data including shop and city information."""
+    logger.debug(
+        f"[DEBUG] get_product_with_enhanced_members for product_id: {product_id}"
+    )
+
+    es_client = get_elasticsearch_client()
+    if not es_client:
+        return None, []
+
+    try:
+        # Get product details
+        index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
+        product_result = es_client.get(index=index_name, id=product_id)
+        product_data = product_result.get("_source", {})
+
+        # Add the ID to the product data
+        product_data["id"] = product_id
+
+        # Get basic members data
+        members_data = fetch_members_data(product_id)
+
+        if not members_data:
+            logger.debug(f"[DEBUG] No members found for product {product_id}")
+            return product_data, []
+
+        # Extract unique shop IDs
+        shop_ids = list(
+            set(
+                [
+                    member.get("shop_id")
+                    for member in members_data
+                    if member.get("shop_id")
+                ]
+            )
+        )
+        logger.debug(f"[DEBUG] Found {len(shop_ids)} unique shops")
+
+        # Get shop details
+        shops_data = fetch_shops_data(shop_ids)
+        shops_lookup = {shop["id"]: shop for shop in shops_data}
+
+        # Extract unique city IDs from shops
+        city_ids = list(
+            set([shop["city_id"] for shop in shops_data if shop.get("city_id")])
+        )
+        logger.debug(f"[DEBUG] Found {len(city_ids)} unique cities")
+
+        # Get city details
+        cities_data = fetch_cities_data(city_ids)
+        cities_lookup = {city["id"]: city for city in cities_data}
+
+        # Enhance members data with shop and city information
+        enhanced_members = []
+        for member in members_data:
+            shop_id = member.get("shop_id")
+            shop_info = shops_lookup.get(shop_id, {})
+            city_id = shop_info.get("city_id")
+            city_info = cities_lookup.get(city_id, {})
+
+            enhanced_member = {
+                **member,
+                "shop_name": shop_info.get("name", "Unknown"),
+                "has_warranty": shop_info.get("has_warranty", False),
+                "city_id": city_id,
+                "city_name": city_info.get("name", "Unknown"),
+                "province": city_info.get("province", "Unknown"),
+            }
+            enhanced_members.append(enhanced_member)
+
+        logger.debug(
+            f"[DEBUG] Enhanced {len(enhanced_members)} members with shop/city data"
+        )
+        return product_data, enhanced_members
+
+    except Exception as e:
+        logger.error(f"[DEBUG] Error getting product with enhanced members: {e}")
+        return None, []
+
+
 def extract_product_feature(query: str, product_id: str = "") -> Optional[str]:
     if not initialize_search_system():
         return None

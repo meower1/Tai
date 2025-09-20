@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from app.services.product_search import (
     search_products,
     get_product_with_members,
+    get_product_with_enhanced_members,
 )
 from app.services.product_qna import (
     answer_product_question,
@@ -80,8 +81,8 @@ def parse_command_from_message(
         if base_random_keys and len(base_random_keys) > 0:
             product_id = base_random_keys[0]
 
-            # Get product details with ALL members data for accurate pricing
-            product_data, members_data = get_product_with_members(product_id)
+            # Get product details with ENHANCED members data including city and warranty info
+            product_data, members_data = get_product_with_enhanced_members(product_id)
 
             if product_data:
                 # Use AI QnA agent to answer the specific question
