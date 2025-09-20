@@ -1,21 +1,21 @@
 {
-  "value": 19.812675,
+  "value": 19.812042,
   "description": "sum of:",
   "details": [
     {
-      "value": 19.20694,
+      "value": 19.20612,
       "description": "max of:",
       "details": [
         {
-          "value": 10.422796,
+          "value": 10.422293,
           "description": "sum of:",
           "details": [
             {
-              "value": 1.4648322,
+              "value": 1.4650452,
               "description": "weight(combined_text:فرشینه in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 1.4648322,
+                  "value": 1.4650452,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -24,23 +24,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.973878,
+                      "value": 4.974602,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 7070,
+                          "value": 7053,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -64,7 +64,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -75,11 +75,11 @@
               ]
             },
             {
-              "value": 1.2482291,
+              "value": 1.248173,
               "description": "weight(combined_text:مخمل in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 1.2482291,
+                  "value": 1.248173,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -88,23 +88,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.2383966,
+                      "value": 4.2382064,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 14752,
+                          "value": 14730,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -128,7 +128,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -139,11 +139,11 @@
               ]
             },
             {
-              "value": 3.2159343,
+              "value": 3.2154381,
               "description": "weight(combined_text:ترمزگیر in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 3.2159343,
+                  "value": 3.2154381,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -152,7 +152,7 @@
                       "details": []
                     },
                     {
-                      "value": 10.919794,
+                      "value": 10.918111,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
@@ -161,14 +161,14 @@
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -192,7 +192,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -203,11 +203,11 @@
               ]
             },
             {
-              "value": 1.4437382,
+              "value": 1.4438635,
               "description": "weight(combined_text:عرض in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 1.4437382,
+                  "value": 1.4438635,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -216,23 +216,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.902253,
+                      "value": 4.902679,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 7595,
+                          "value": 7579,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -256,7 +256,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -267,11 +267,11 @@
               ]
             },
             {
-              "value": 1.1003509,
+              "value": 1.100363,
               "description": "weight(combined_text:متر in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 1.1003509,
+                  "value": 1.100363,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -280,23 +280,23 @@
                       "details": []
                     },
                     {
-                      "value": 3.7362719,
+                      "value": 3.7363136,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 24374,
+                          "value": 24332,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -320,7 +320,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -331,11 +331,11 @@
               ]
             },
             {
-              "value": 0.6080092,
+              "value": 0.60803837,
               "description": "weight(combined_text:طرح in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 0.6080092,
+                  "value": 0.60803837,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -344,23 +344,23 @@
                       "details": []
                     },
                     {
-                      "value": 2.064512,
+                      "value": 2.0646114,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 129709,
+                          "value": 129478,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -384,7 +384,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -395,11 +395,11 @@
               ]
             },
             {
-              "value": 1.3417025,
+              "value": 1.3413712,
               "description": "weight(combined_text:آشپزخانه in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 1.3417025,
+                  "value": 1.3413712,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -408,23 +408,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.5557876,
+                      "value": 4.5546637,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 10740,
+                          "value": 10734,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022298,
+                          "value": 1020579,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.44621974,
+                      "value": 0.44621968,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -448,7 +448,7 @@
                           "details": []
                         },
                         {
-                          "value": 12.432942,
+                          "value": 12.432938,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -461,15 +461,15 @@
           ]
         },
         {
-          "value": 19.20694,
+          "value": 19.20612,
           "description": "sum of:",
           "details": [
             {
-              "value": 2.6987615,
+              "value": 2.6991694,
               "description": "weight(persian_name:فرشینه in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 2.6987615,
+                  "value": 2.6991694,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -478,23 +478,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.975574,
+                      "value": 4.976302,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 7058,
+                          "value": 7041,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -518,7 +518,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -529,11 +529,11 @@
               ]
             },
             {
-              "value": 2.3026397,
+              "value": 2.3025532,
               "description": "weight(persian_name:مخمل in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 2.3026397,
+                  "value": 2.3025532,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -542,23 +542,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.2452636,
+                      "value": 4.2450833,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 14651,
+                          "value": 14629,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -582,7 +582,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -593,11 +593,11 @@
               ]
             },
             {
-              "value": 5.9229174,
+              "value": 5.9220324,
               "description": "weight(persian_name:ترمزگیر in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 5.9229174,
+                  "value": 5.9220324,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -606,7 +606,7 @@
                       "details": []
                     },
                     {
-                      "value": 10.919791,
+                      "value": 10.918108,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
@@ -615,14 +615,14 @@
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -646,7 +646,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -657,11 +657,11 @@
               ]
             },
             {
-              "value": 2.6612804,
+              "value": 2.6615293,
               "description": "weight(persian_name:عرض in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 2.6612804,
+                  "value": 2.6615293,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -670,23 +670,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.906472,
+                      "value": 4.906907,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 7563,
+                          "value": 7547,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -710,7 +710,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -721,11 +721,11 @@
               ]
             },
             {
-              "value": 2.027919,
+              "value": 2.0279536,
               "description": "weight(persian_name:متر in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 2.027919,
+                  "value": 2.0279536,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -734,23 +734,23 @@
                       "details": []
                     },
                     {
-                      "value": 3.7387745,
+                      "value": 3.7388206,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 24313,
+                          "value": 24271,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -774,7 +774,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -785,11 +785,11 @@
               ]
             },
             {
-              "value": 1.1207355,
+              "value": 1.1207925,
               "description": "weight(persian_name:طرح in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 1.1207355,
+                  "value": 1.1207925,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -798,23 +798,23 @@
                       "details": []
                     },
                     {
-                      "value": 2.066245,
+                      "value": 2.0663402,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 129484,
+                          "value": 129254,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -838,7 +838,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -849,11 +849,11 @@
               ]
             },
             {
-              "value": 2.4726853,
+              "value": 2.4720886,
               "description": "weight(persian_name:آشپزخانه in 129736) [PerFieldSimilarity], result of:",
               "details": [
                 {
-                  "value": 2.4726853,
+                  "value": 2.4720886,
                   "description": "score(freq=1.0), computed as boost * idf * tf from:",
                   "details": [
                     {
@@ -862,23 +862,23 @@
                       "details": []
                     },
                     {
-                      "value": 4.5587687,
+                      "value": 4.5576463,
                       "description": "idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:",
                       "details": [
                         {
-                          "value": 10708,
+                          "value": 10702,
                           "description": "n, number of documents containing term",
                           "details": []
                         },
                         {
-                          "value": 1022295,
+                          "value": 1020576,
                           "description": "N, total number of documents with field",
                           "details": []
                         }
                       ]
                     },
                     {
-                      "value": 0.4109106,
+                      "value": 0.41091263,
                       "description": "tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:",
                       "details": [
                         {
@@ -902,7 +902,7 @@
                           "details": []
                         },
                         {
-                          "value": 7.939175,
+                          "value": 7.9392576,
                           "description": "avgdl, average length of field",
                           "details": []
                         }
@@ -917,7 +917,7 @@
       ]
     },
     {
-      "value": 0.6057351,
+      "value": 0.60592276,
       "description": "within top k documents",
       "details": []
     }

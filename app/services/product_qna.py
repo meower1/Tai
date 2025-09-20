@@ -1,119 +1,225 @@
 from __future__ import annotations
+
 import json
 import logging
 import os
-import re
 from typing import Any, Dict, List, Optional
 
+from elasticsearch import Elasticsearch
 import openai
+from dotenv import load_dotenv
+
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 
-def get_openai_client() -> Optional[openai.OpenAI]:
-    """Get OpenAI client for QnA functionality."""
-    api_key = os.getenv(
-        "OPENAI_API_KEY", "trb-5e5dbed606284c68df-d9cc-401b-8fb5-dabe83edbcf8"
-    )
-    base_url = os.getenv("OPENAI_BASE_URL", "https://turbo.torob.com/v1")
+class ProductFeatureAgent:
+    """Handles product feature Q&A using Elasticsearch context and OpenAI."""
 
-    try:
-        if base_url:
-            return openai.OpenAI(api_key=api_key, base_url=base_url)
+    def __init__(self) -> None:
+        self.es_client: Optional[Elasticsearch] = None
+        self.openai_client: Optional[openai.OpenAI] = None
+        self._setup_clients()
+
+    def _setup_clients(self) -> None:
+        es_host = os.getenv("ELASTICSEARCH_URL")
+        es_user = os.getenv("ELASTICSEARCH_USERNAME")
+        es_password = os.getenv("ELASTICSEARCH_PASSWORD")
+
+        if es_host and es_user and es_password:
+            self.es_client = Elasticsearch(
+                hosts=[es_host],
+                basic_auth=(es_user, es_password),
+                verify_certs=False,
+                ssl_show_warn=False,
+                request_timeout=30,
+                retry_on_timeout=True,
+                max_retries=3,
+            )
+            logger.info("Elasticsearch client initialized for feature agent")
+        elif es_host:
+            self.es_client = Elasticsearch(es_host)
+            logger.info("Elasticsearch client initialized without auth for feature agent")
         else:
-            return openai.OpenAI(api_key=api_key)
-    except Exception as e:
-        logger.error(f"Failed to initialize OpenAI client: {e}")
-        return None
+            logger.warning("Elasticsearch URL not configured; feature answers disabled")
 
+        api_key = os.getenv("OPENAI_API_KEY")
+        base_url = os.getenv("OPENAI_BASE_URL")
 
-def prepare_extra_features_text(extra_features: Any) -> str:
-    """Convert extra_features to formatted string."""
-    if not extra_features:
-        return ""
+        if api_key:
+            self.openai_client = openai.OpenAI(
+                api_key=api_key,
+                base_url=base_url if base_url else None,
+            )
+            logger.info("OpenAI client initialized for feature agent")
+        else:
+            logger.warning("OPENAI_API_KEY not provided; feature answers disabled")
 
-    # If it's a JSON string, parse it
-    if isinstance(extra_features, str):
+    def is_ready(self) -> bool:
+        return self.es_client is not None and self.openai_client is not None
+
+    def get_product_by_id(self, product_id: str) -> Optional[Dict[str, Any]]:
+        if not self.es_client:
+            logger.error("Elasticsearch client not initialized")
+            return None
+
         try:
-            extra_features_dict = json.loads(extra_features)
-        except Exception:
-            extra_features_dict = {}
-    else:
-        extra_features_dict = extra_features
+            index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
+            result = self.es_client.get(index=index_name, id=product_id)
+            source = result.get("_source")
+            if not source:
+                logger.warning("Product %s not found", product_id)
+                return None
+            source["id"] = product_id
+            return source
+        except Exception as exc:
+            logger.error("Error retrieving product %s: %s", product_id, exc)
+            return None
 
-    # Format as bullet points
-    return "\n".join(
-        f"- {key}: {value}" for key, value in extra_features_dict.items() if value
-    )
+    def get_members_data(self, member_keys: List[str]) -> List[Dict[str, Any]]:
+        if not self.es_client or not member_keys:
+            return []
 
+        try:
+            index_name = os.getenv("ELASTICSEARCH_MEMBERS_INDEX", "members")
+            query_body = {
+                "query": {"terms": {"random_key": member_keys}},
+                "size": len(member_keys),
+                "sort": [{"price": {"order": "asc"}}],
+            }
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+            return [hit.get("_source", {}) for hit in hits]
+        except Exception as exc:
+            logger.error("Error retrieving members data: %s", exc)
+            return []
 
-def prepare_members_text(members_data: List[Dict[str, Any]]) -> str:
-    """Convert members data to formatted string."""
-    if not members_data:
-        return ""
+    def get_shops_lookup(self, shop_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        if not self.es_client or not shop_ids:
+            return {}
 
-    members_lines = []
-    for member in members_data:
-        shop_id = member.get("shop_id", "Unknown")
-        price = member.get("price", "N/A")
-        if price != "N/A":
-            members_lines.append(f"- {shop_id}: {price} Toman")
+        try:
+            index_name = os.getenv("ELASTICSEARCH_SHOPS_INDEX", "shops")
+            query_body = {
+                "query": {"terms": {"id": shop_ids}},
+                "size": len(shop_ids),
+            }
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+            return {
+                source.get("id"): source
+                for source in (hit.get("_source", {}) for hit in hits)
+                if source.get("id")
+            }
+        except Exception as exc:
+            logger.error("Error retrieving shops data: %s", exc)
+            return {}
+
+    def get_cities_lookup(self, city_ids: List[Any]) -> Dict[Any, Dict[str, Any]]:
+        if not self.es_client or not city_ids:
+            return {}
+
+        try:
+            index_name = os.getenv("ELASTICSEARCH_CITIES_INDEX", "cities")
+            query_body = {
+                "query": {"terms": {"id": city_ids}},
+                "size": len(city_ids),
+            }
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+            return {
+                source.get("id"): source
+                for source in (hit.get("_source", {}) for hit in hits)
+                if source.get("id") is not None
+            }
+        except Exception as exc:
+            logger.error("Error retrieving cities data: %s", exc)
+            return {}
+
+    def answer_product_question(self, product_id: str, query: str) -> Optional[str]:
+        if not self.openai_client:
+            logger.error("OpenAI client not initialized")
+            return None
+
+        record = self.get_product_by_id(product_id)
+        if not record:
+            return "Product not found."
+
+        members_keys = record.get("members", [])
+        members_data = self.get_members_data(members_keys)
+
+        shop_ids = [member.get("shop_id") for member in members_data if member.get("shop_id")]
+        shops_lookup = self.get_shops_lookup(shop_ids)
+
+        city_ids = [shops_lookup[shop_id].get("city_id") for shop_id in shops_lookup if shops_lookup[shop_id].get("city_id")]
+        cities_lookup = self.get_cities_lookup(city_ids)
+
+        return self._product_agent_core(record, query, members_data, shops_lookup, cities_lookup)
+
+    def _product_agent_core(
+        self,
+        record: Dict[str, Any],
+        query: str,
+        members: List[Dict[str, Any]],
+        shops_lookup: Dict[str, Dict[str, Any]],
+        cities_lookup: Dict[Any, Dict[str, Any]],
+    ) -> str:
+        extra_features = record.get("extra_features", "{}")
+        if isinstance(extra_features, str):
+            try:
+                extra_features_dict = json.loads(extra_features)
+            except Exception:
+                extra_features_dict = {}
+        elif isinstance(extra_features, dict):
+            extra_features_dict = extra_features
         else:
-            members_lines.append(f"- {shop_id}: قیمت موجود نیست")
+            extra_features_dict = {}
 
-    return "\n".join(members_lines)
-
-
-def answer_product_question(
-    product_data: Dict[str, Any],
-    members_data: List[Dict[str, Any]],
-    query: str,
-    model: str = "gpt-4.1-mini",
-    temperature: float = 0.1,
-) -> Optional[str]:
-    """
-    Answer questions about product features or pricing using LLM.
-
-    Args:
-        product_data: Product information from Elasticsearch
-        members_data: Shop pricing information
-        query: User's question
-        model: OpenAI model to use
-        temperature: Model temperature
-
-    Returns:
-        Answer string or None if error
-    """
-    logger.debug(f"[DEBUG] answer_product_question for query: '{query}'")
-
-    client = get_openai_client()
-    if not client:
-        logger.error("No OpenAI client available for product QnA")
-        return None
-
-    try:
-        # Prepare product information
-        persian_name = product_data.get("persian_name", "")
-        extra_features_text = prepare_extra_features_text(
-            product_data.get("extra_features", {})
+        extra_features_str = "\n".join(
+            f"- {key}: {value}" for key, value in extra_features_dict.items() if value
         )
-        members_text = prepare_members_text(members_data)
 
-        # Create prompt template
-        prompt = f"""
-You are a product assistant. 
+        members_lines: List[str] = []
+        unique_shop_ids = set()
+
+        for member in members:
+            shop_id = member.get("shop_id", "Unknown")
+            price = member.get("price", "N/A")
+            shop_info = shops_lookup.get(shop_id, {})
+            has_warranty = shop_info.get("has_warranty", False)
+            city_id = shop_info.get("city_id")
+            city_name = "Unknown"
+
+            if city_id is not None:
+                city_info = cities_lookup.get(city_id, {})
+                city_name = city_info.get("name", "Unknown")
+
+            members_lines.append(
+                f"- {shop_id}: {price} Toman, Warranty: {has_warranty}, City: {city_name}"
+            )
+
+            if shop_id != "Unknown":
+                unique_shop_ids.add(shop_id)
+
+        members_str = "\n".join(members_lines)
+        unique_shop_count = len(unique_shop_ids)
+
+        template = f"""You are a product assistant. 
 You will be given a product record with two types of information:
 
 1. Extra Features → product specifications (e.g., color, size, material, etc.)
-2. Sellers → list of sellers and the prices they offer.
+2. Sellers → list of seller stores and the prices they offer.
 
 ---
 Product:
-- Name: {persian_name}
+- Name: {record.get("persian_name", "")}
 - Extra Features:
-{extra_features_text}
+{extra_features_str}
 - Sellers:
-{members_text}
+{members_str}
+
+Number of unique seller stores: {unique_shop_count}
 
 ---
 User Question: {query}
@@ -123,108 +229,34 @@ Instructions:
 - If the question is about product features (like size, color, material, etc.), answer ONLY based on Extra Features, in natural language.
 - If the question is about price or sellers (like "how much is it?" or "where to buy?"), answer ONLY with the numeric price (int or float). 
   Do not include currency symbols, text, or units. Just output the number.
-- If the question is about shop count (like "how many shops?" or "چند فروشگاه"), count the number of sellers and return ONLY the number.
+- If the question is about how many stores have this product, answer based on the count of seller stores in members.
 - If multiple prices exist, return the lowest price as a number.
 - If the information is missing, reply: "This information is not available."
 - Answers must be short and concise.
 """
 
-        logger.debug(f"[DEBUG] Sending prompt to OpenAI, length: {len(prompt)} chars")
-
-        # Call OpenAI API
-        response = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=temperature,
-        )
-
-        result = (
-            response.choices[0].message.content.strip()
-            if response.choices[0].message.content
-            else ""
-        )
-
-        logger.debug(f"[DEBUG] OpenAI response: '{result}'")
-        return result
-
-    except Exception as e:
-        logger.error(f"Error in answer_product_question: {e}")
-        return None
+        try:
+            response = self.openai_client.chat.completions.create(
+                model="gpt-4.1-mini",
+                messages=[{"role": "user", "content": template}],
+                temperature=0,
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as exc:
+            logger.error("Error in OpenAI feature Q&A: %s", exc)
+            return "Sorry, I couldn't process your question at the moment."
 
 
-def is_feature_or_price_question(query: str) -> bool:
-    """
-    Detect if a query is asking about specific product features or pricing.
+_feature_agent: Optional[ProductFeatureAgent] = None
 
-    Returns True if it's a detailed question about an already found product,
-    False if it's a general product search query.
-    """
-    logger.debug(f"[DEBUG] is_feature_or_price_question: '{query}'")
 
-    # First check if this is a product acquisition/search request
-    # These should NOT be treated as feature/price questions
-    acquisition_patterns = [
-        "دنبال خرید",
-        "می‌خوام",
-        "میخوام",
-        "میخواهم",
-        "نیاز دارم",
-        "لطفاً.*تهیه کنید",
-        "لطفا.*تهیه کنید",
-        "برای من.*کنید",
-        "پیدا کن",
-        "بیابید",
-        "برایم.*کن",
-        "من.*هستم",
-    ]
+def get_feature_agent() -> ProductFeatureAgent:
+    global _feature_agent
+    if _feature_agent is None:
+        _feature_agent = ProductFeatureAgent()
+    return _feature_agent
 
-    for pattern in acquisition_patterns:
-        if re.search(pattern, query):
-            logger.debug(f"[DEBUG] Found acquisition pattern: {pattern}")
-            return False
 
-    # Keywords that indicate SPECIFIC feature/price questions about already known products
-    specific_question_keywords = [
-        # Feature questions - specific attributes
-        "عرض.*چقدر است",
-        "طول.*چقدر است",
-        "ابعاد.*چقدر است",
-        "اندازه.*چقدر است",
-        "رنگ.*چیست",
-        "جنس.*چیست",
-        "مواد.*چیست",
-        "ویژگی.*چیست",
-        "مشخصات.*چیست",
-        # Price questions - asking about cost of specific item
-        "قیمت.*چقدر است",
-        "کمترین قیمت.*چقدر است",
-        "چقدر قیمت",
-        "هزینه.*چقدر",
-        "چند تومان است",
-        # Shop questions - where to buy specific item
-        "کجا بخرم",
-        "کدام فروشگاه",
-        "چه فروشگاهی",
-        # Shop count questions - how many shops have this item
-        "چند فروشگاه.*موجود است",
-        "چند فروشگاه.*دارد",
-        "در چند فروشگاه.*موجود",
-        "این محصول چند فروشگاه دارد",
-        "تعداد فروشگاه",
-        "چندتا فروشگاه",
-    ]
-
-    # Check if query contains specific question patterns
-    for pattern in specific_question_keywords:
-        if re.search(pattern, query):
-            logger.debug(f"[DEBUG] Found specific question pattern: {pattern}")
-            return True
-
-    # Additional check: pure interrogative questions about attributes
-    # These are questions that ask "what/how much/where" about specific attributes
-    if re.search(r"(چقدر|چند|چگونه|چطور|کدام|کجا|چه)\s+(است|می‌باشد|میباشد)", query):
-        logger.debug("[DEBUG] Found interrogative question pattern")
-        return True
-
-    logger.debug("[DEBUG] No feature/price question patterns found")
-    return False
+def answer_product_question(product_id: str, query: str) -> Optional[str]:
+    agent = get_feature_agent()
+    return agent.answer_product_question(product_id, query)
