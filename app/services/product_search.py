@@ -415,6 +415,18 @@ Set to true ONLY for explicit questions that use interrogative words or question
 - Questions about features: "از چه موادی ساخته شده؟", "چه رنگی است؟", "ابعاد چقدر است؟"
 - Questions about availability: "چند فروشگاه دارد؟", "در کدام شهر موجود است؟"
 - Questions about specifications: "تراکم ... چقدر است؟", "متراژ ... چقدر است؟", "وضعیت محصول ... چگونه است؟"
+- Questions about city/cities or location-based queries: Remove any city or location references including:
+  * "در شهر [city name]" (e.g., "در شهر قم", "در شهر تهران", "در شیراز")
+  * "[city name] در" or "در [city name]" 
+  * Direct city mentions like "تهران", "قم", "اصفهان", "مشهد", "شیراز", "کرج", etc.
+  * Location phrases like "در کدام شهر", "در چه شهری", "کجا موجود است"
+  * Regional references like "در استان [province]", "منطقه [region]"
+  * Store location queries like "فروشگاه در [city]", "نمایندگی در [location]"
+  
+  Example transformations:
+  - "خردکن سیلور کرست مدل NF-1923 تیغه تیتانیومی در شهر قم" → "خردکن سیلور کرست مدل NF-1923 تیغه تیتانیومی"
+  - "قیمت لپ تاپ ایسوس در تهران" → "قیمت لپ تاپ ایسوس"
+  - "کجا می‌توانم گوشی سامسونگ در اصفهان پیدا کنم" → "گوشی سامسونگ"
 
 Set to false when:
 - User only states preferences without questions
