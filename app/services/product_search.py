@@ -69,14 +69,33 @@ class SearchAgent:
         return text.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
 
     def process_query(self, raw_query: str, top_k: int = 3) -> Dict[str, Any]:
+        debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
+
+        if debug_mode:
+            logger.info("=== QUERY PROCESSING START ===")
+            logger.info("Raw query: %s", raw_query)
+            logger.info("Top-k requested: %d", top_k)
+
         logger.info("Processing query: %s", raw_query)
 
         query_analysis = self._analyze_query(raw_query)
         cleaned_query = query_analysis["cleaned_query"]
+
+        if debug_mode:
+            logger.info(
+                "Query analysis result: %s",
+                json.dumps(query_analysis, indent=2, ensure_ascii=False),
+            )
+
         embedding = self._generate_embedding(cleaned_query)
 
         if not embedding:
+            if debug_mode:
+                logger.warning("No embedding generated, returning empty result")
             return self._empty_result(query_analysis)
+
+        if debug_mode:
+            logger.info("Generated embedding with %d dimensions", len(embedding))
 
         products = self._vector_search(embedding, top_k=top_k)
         top_product_id: Optional[str] = None
@@ -99,7 +118,16 @@ class SearchAgent:
             "member_random_keys": [],
         }
 
+        if debug_mode:
+            logger.info(
+                "Initial result before processing: %s",
+                json.dumps(result, indent=2, ensure_ascii=False),
+            )
+
         if query_analysis["contains_product_code"] and products:
+            if debug_mode:
+                logger.info("Product code detected, applying refinement...")
+
             result = self._refine_product_code_results(result)
             top_id = result.get("top_product_id")
             if top_id:
@@ -108,21 +136,42 @@ class SearchAgent:
                 result["base_random_keys"] = []
 
             if query_analysis["asked_extra_features"] and result["top_product_id"]:
+                if debug_mode:
+                    logger.info(
+                        "Extra features question detected after refinement, getting feature answer..."
+                    )
+
                 feature_answer = self._answer_feature_question(
                     result["top_product_id"], raw_query
                 )
                 if feature_answer:
+                    if debug_mode:
+                        logger.info("Feature answer received: %s", feature_answer)
                     result["message"] = feature_answer
                     result["base_random_keys"] = []
                     result["member_random_keys"] = []
         elif query_analysis["asked_extra_features"] and result["top_product_id"]:
+            if debug_mode:
+                logger.info(
+                    "Extra features question detected without product code, getting feature answer..."
+                )
+
             feature_answer = self._answer_feature_question(
                 result["top_product_id"], raw_query
             )
             if feature_answer:
+                if debug_mode:
+                    logger.info("Feature answer received: %s", feature_answer)
                 result["message"] = feature_answer
                 result["base_random_keys"] = []
                 result["member_random_keys"] = []
+
+        if debug_mode:
+            logger.info(
+                "Final processing result: %s",
+                json.dumps(result, indent=2, ensure_ascii=False),
+            )
+            logger.info("=== QUERY PROCESSING END ===")
 
         return result
 
@@ -153,9 +202,21 @@ class SearchAgent:
         if not self.openai_client:
             return initial_result
 
+        debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
+
+        if debug_mode:
+            logger.info("=== REFINEMENT PROCESS START ===")
+            logger.info(
+                "Initial result before refinement: %s",
+                json.dumps(initial_result, indent=2, ensure_ascii=False),
+            )
+
         prompt = self._build_refinement_prompt(
             initial_result["cleaned_query"], initial_result["products"]
         )
+
+        if debug_mode:
+            logger.info("Refinement prompt sent to OpenAI: %s", prompt)
 
         try:
             response = self.openai_client.chat.completions.create(
@@ -164,7 +225,17 @@ class SearchAgent:
                 temperature=0,
             )
             response_text = response.choices[0].message.content.strip()
+
+            if debug_mode:
+                logger.info("Raw OpenAI refinement response: %s", response_text)
+
             refined_result = json.loads(response_text)
+
+            if debug_mode:
+                logger.info(
+                    "Parsed refinement result: %s",
+                    json.dumps(refined_result, indent=2, ensure_ascii=False),
+                )
 
             refined_products = refined_result.get(
                 "products", initial_result["products"]
@@ -178,43 +249,103 @@ class SearchAgent:
                         return item.get("product_title")
                 return None
 
+            if debug_mode:
+                logger.info(
+                    "Processing refined products list: %s",
+                    json.dumps(refined_products, indent=2, ensure_ascii=False),
+                )
+
             if isinstance(refined_products, list):
-                for item in refined_products:
+                for i, item in enumerate(refined_products):
                     if not isinstance(item, dict):
+                        if debug_mode:
+                            logger.warning(
+                                "Skipping non-dict item at index %d: %s", i, item
+                            )
                         continue
                     product_id = item.get("product_id")
                     if not product_id or product_id in seen_ids:
+                        if debug_mode:
+                            logger.warning(
+                                "Skipping duplicate/empty product_id at index %d: %s",
+                                i,
+                                product_id,
+                            )
                         continue
                     product_title = item.get("product_title") or title_for(product_id)
-                    normalized_products.append(
-                        {
-                            "product_id": product_id,
-                            "product_title": product_title,
-                        }
-                    )
+                    processed_product = {
+                        "product_id": product_id,
+                        "product_title": product_title,
+                    }
+
+                    if debug_mode:
+                        logger.info(
+                            "Added refined product %d: %s",
+                            i + 1,
+                            json.dumps(processed_product, ensure_ascii=False),
+                        )
+
+                    normalized_products.append(processed_product)
                     seen_ids.add(product_id)
 
+            # Add any missing products from initial results
+            initial_products_added = 0
             for item in initial_result["products"]:
                 product_id = item.get("product_id")
                 if product_id and product_id not in seen_ids:
                     normalized_products.append(item)
                     seen_ids.add(product_id)
+                    initial_products_added += 1
+                    if debug_mode:
+                        logger.info(
+                            "Added missing initial product: %s",
+                            json.dumps(item, ensure_ascii=False),
+                        )
+
+            if debug_mode:
+                logger.info(
+                    "Added %d products from initial results that were missing from refinement",
+                    initial_products_added,
+                )
 
             if not normalized_products:
+                if debug_mode:
+                    logger.warning(
+                        "No normalized products found, falling back to initial products"
+                    )
                 normalized_products = initial_result["products"]
 
             refined_top = refined_result.get("top_product_id")
+            initial_top = initial_result.get("top_product_id")
+            final_top = refined_top or initial_top
+
+            if debug_mode:
+                logger.info("Top product ID selection:")
+                logger.info("  - Refined top: %s", refined_top)
+                logger.info("  - Initial top: %s", initial_top)
+                logger.info("  - Final top: %s", final_top)
 
             result = {
                 **initial_result,
-                "top_product_id": refined_top or initial_result.get("top_product_id"),
+                "top_product_id": final_top,
                 "products": normalized_products,
             }
             top_id = result.get("top_product_id")
             result["base_random_keys"] = [top_id] if top_id else []
+
+            if debug_mode:
+                logger.info(
+                    "Final refined result: %s",
+                    json.dumps(result, indent=2, ensure_ascii=False),
+                )
+                logger.info("=== REFINEMENT PROCESS END ===")
+
             return result
 
         except (json.JSONDecodeError, Exception) as exc:
+            if debug_mode:
+                logger.error("Error in refinement process: %s", exc)
+                logger.info("Falling back to initial result due to refinement error")
             logger.error("Error refining product code results: %s", exc)
             return initial_result
 
@@ -321,13 +452,29 @@ Output:"""
         if not self.openai_client or not text.strip():
             return []
 
+        debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
+
+        if debug_mode:
+            logger.info("Generating embedding for text: '%s'", text)
+
         try:
             response = self.openai_client.embeddings.create(
                 model="text-embedding-3-small",
                 input=text.strip(),
             )
-            return response.data[0].embedding
+            embedding = response.data[0].embedding
+
+            if debug_mode:
+                logger.info(
+                    "Successfully generated embedding with %d dimensions",
+                    len(embedding),
+                )
+                logger.info("Embedding sample (first 10 values): %s", embedding[:10])
+
+            return embedding
         except Exception as exc:
+            if debug_mode:
+                logger.error("Failed to generate embedding: %s", exc)
             logger.error("Error generating embedding: %s", exc)
             return []
 
@@ -336,6 +483,8 @@ Output:"""
     ) -> List[Dict[str, Any]]:
         if not self.es_client or not embedding:
             return []
+
+        debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
 
         try:
             index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
@@ -349,19 +498,53 @@ Output:"""
                 "_source": {"excludes": ["embedding"]},
                 "size": top_k,
             }
+
+            if debug_mode:
+                logger.info(
+                    "Vector search query body: %s", json.dumps(query_body, indent=2)
+                )
+
             result = self.es_client.search(index=index_name, body=query_body)
             hits = result.get("hits", {}).get("hits", [])
-            products: List[Dict[str, Any]] = []
-            for hit in hits:
-                source = hit.get("_source", {})
-                products.append(
-                    {
-                        "product_id": source.get("id"),
-                        "product_title": source.get(
-                            "persian_name", source.get("english_name", "نامشخص")
-                        ),
-                    }
+
+            if debug_mode:
+                logger.info("Vector search returned %d hits", len(hits))
+                logger.info(
+                    "Raw Elasticsearch response hits: %s",
+                    json.dumps(hits, indent=2, ensure_ascii=False),
                 )
+
+            products: List[Dict[str, Any]] = []
+            for i, hit in enumerate(hits):
+                source = hit.get("_source", {})
+                score = hit.get("_score", 0)
+                product_data = {
+                    "product_id": source.get("id"),
+                    "product_title": source.get(
+                        "persian_name", source.get("english_name", "نامشخص")
+                    ),
+                }
+
+                if debug_mode:
+                    product_data["_debug_score"] = score
+                    product_data["_debug_rank"] = i + 1
+                    product_data["_debug_full_source"] = source
+                    logger.info(
+                        "Product %d: ID=%s, Score=%.4f, Title=%s",
+                        i + 1,
+                        product_data["product_id"],
+                        score,
+                        product_data["product_title"],
+                    )
+
+                products.append(product_data)
+
+            if debug_mode:
+                logger.info(
+                    "Final vector search products: %s",
+                    json.dumps(products, indent=2, ensure_ascii=False),
+                )
+
             return products
         except Exception as exc:
             logger.error("Error performing vector search: %s", exc)
@@ -395,6 +578,11 @@ Matching Strategy:
    - EXACT code match = highest priority (even if other attributes differ slightly)
    - When multiple products have the same code, prefer the one with more matching attributes
    - For products without codes, use similarity of full product name
+
+Additional Matching Rule:
+- If multiple products share the same exact model/code, then rank them by overall similarity of the full query text with the product title (e.g., using number of overlapping attributes such as size, capacity, color, brand).
+- The product with both exact code match AND the highest attribute similarity should be selected as the top_product_id.
+
 
 Important Persian-specific Considerations:
 - "مدل" means "model"
