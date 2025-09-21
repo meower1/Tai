@@ -100,6 +100,14 @@ def parse_command_from_message(
             "cleaned_query": search_result.get("cleaned_query", ""),
             "top_product_id": search_result.get("top_product_id"),
             "products": search_result.get("products", []),
+            "vector_search_details": {
+                "raw_products_count": len(search_result.get("products", [])),
+                "products_with_debug": [
+                    p for p in search_result.get("products", []) if "_debug_score" in p
+                ],
+            },
+            "refinement_applied": search_result.get("contains_product_code", False)
+            and search_result.get("products", []),
         }
 
     return result
