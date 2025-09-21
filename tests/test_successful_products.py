@@ -22,32 +22,32 @@ class TestSuccessfulProducts:
         assert result["member_random_keys"] is None
 
     def test_return_base_random_key_specific(self):
-        """Test ID: t636 - Return specific base random key (alternate)"""
+        """Test ID: t636 - Return specific base random key"""
         messages = [
             {
                 "type": "text",
-                "content": "return base random key: 330468e8-7819-4f25-978e-de2f39287fe9",
+                "content": "return base random key: 994f073c-1ce9-4bc2-8fb3-ac84d298ef54",
             }
         ]
         result = build_chat_response("test_chat", messages)
 
         assert result["message"] is None
-        assert result["base_random_keys"] == ["330468e8-7819-4f25-978e-de2f39287fe9"]
+        assert result["base_random_keys"] == ["994f073c-1ce9-4bc2-8fb3-ac84d298ef54"]
         assert result["member_random_keys"] is None
 
     def test_return_member_random_key_specific(self):
-        """Test ID: t637 - Return specific member random key (alternate)"""
+        """Test ID: t637 - Return specific member random key"""
         messages = [
             {
                 "type": "text",
-                "content": "return member random key: 99e7d83a-f742-491f-9ab2-77f6d929f21c",
+                "content": "return member random key: 467f06ca-658e-4cd8-b2f4-f13c62241098",
             }
         ]
         result = build_chat_response("test_chat", messages)
 
         assert result["message"] is None
         assert result["base_random_keys"] is None
-        assert result["member_random_keys"] == ["99e7d83a-f742-491f-9ab2-77f6d929f21c"]
+        assert result["member_random_keys"] == ["467f06ca-658e-4cd8-b2f4-f13c62241098"]
 
     def test_microwave_bimax_product(self):
         """Test ID: t113 - Microwave product search"""
@@ -123,6 +123,28 @@ class TestSuccessfulProducts:
         assert result["base_random_keys"] == ["fbqlhy"]
         assert result["member_random_keys"] is None
 
+    def test_modern_wall_clock_model_122(self):
+        """Test ID: t178 - Modern wall clock product search"""
+        request_text = "سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون."
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] is None
+        assert result["base_random_keys"] == ["vbptlg"]
+        assert result["member_random_keys"] is None
+
+    def test_rug_density_yasi(self):
+        """Test ID: t604 - Rug density inquiry"""
+        request_text = (
+            "تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "تراکم قالی این فرش 3600 است."
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
     def test_min_price_xiaomi_f628s(self):
         """Test ID: t771 - Minimum price query for Xiaomi humidifier F628S"""
         request_text = (
@@ -144,6 +166,18 @@ class TestSuccessfulProducts:
         result = build_chat_response("test_chat", messages)
 
         assert result["message"] == "2"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_average_price_silvercrest_nf1923_qom(self):
+        """Test ID: t835 - Average price for Silver Crest NF-1923 in Qom"""
+        request_text = (
+            "قیمت متوسط خردکن سیلور کرست مدل NF-1923 تیغه تیتانیومی در شهر قم چقدر است؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "1850000"
         assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 
@@ -201,6 +235,18 @@ class TestSuccessfulProducts:
         assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 
+    def test_count_stores_general_ge9845(self):
+        """Test ID: t834 - Count stores for General juicer GE9845"""
+        request_text = (
+            "آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چند فروشگاه با ضمانت دارد؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "1"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
     def test_refrigerant_pakshoma_mpf18ch(self):
         """Test ID: t828 - Refrigerant type for Pakshoma MPF 18CH"""
         request_text = (
@@ -209,14 +255,74 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        # Accept variants like 'R410A', 'r 410 a', 'r410a' etc.
-        assert result["message"] is not None
-        msg = result["message"]
-        # Normalize: remove non-alphanumeric characters and lowercase
-        norm = re.sub(r"[^A-Za-z0-9]", "", msg).lower()
         assert (
-            "r410a" in norm
-        ), f"unexpected refrigerant message: {msg!r} (normalized: {norm!r})"
+            result["message"]
+            == "مبرد کولر گازی پاکشوما مدل MPF 18CH از نوع R 410 A است."
+        )
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_product_condition_dawo_board_r15(self):
+        """Test ID: t829 - Product condition for Daewoo board R15"""
+        request_text = (
+            'سلام، می‌خواستم درباره وضعیت محصول "برد یخچال فریزر دوو مدل R15" اطلاعاتی'
+            " بگیرم. آیا این محصول نو است یا خیر؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "این محصول نو است."
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_material_bar_table_dbp99(self):
+        """Test ID: t830 - Material inquiry for bar table DBP99"""
+        request_text = "آیا میز بار DBP99 از چه جنسی ساخته شده است؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "میز بار DBP99 از جنس MDF ساخته شده است."
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_capacity_ceramic_mug_coffee_gauge(self):
+        """Test ID: t831 - Capacity inquiry for ceramic mug"""
+        request_text = (
+            "لطفاً درباره ظرفیت ماگ سرامیکی دسته رنگی طرح نشانگر سوخت – Coffee Fuel Gauge –"
+            " اطلاعات بیشتری بدهید و بفرمایید که این ماگ چه ظرفیتی دارد؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == (
+            "ظرفیت این ماگ سرامیکی دسته رنگی طرح نشانگر سوخت برابر با 0.325 لیتر است."
+        )
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_product_condition_handmade_roulette(self):
+        """Test ID: t832 - Condition for handmade ceramic dish"""
+        request_text = (
+            'آیا می‌توانید به من بگویید که وضعیت محصول "رولت خوری دست ساز سرامیکی رودخانه"'
+            " از نظر نو یا دست دوم بودن چگونه است؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "وضعیت این محصول نو است."
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_count_stores_chandelier_001(self):
+        """Test ID: t833 - Count stores for chandelier 001"""
+        request_text = (
+            "لطفاً بگویید لوستر 001 - دیوارکوب تک شاخه در چند فروشگاه با گارانتی"
+            " موجود است؟"
+        )
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "0"
         assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 
@@ -228,8 +334,14 @@ def run_successful_products_tests():
 
     test_methods = [
         ("ping_sanity_check", test_instance.test_ping_sanity_check),
-        ("return_base_random_key", test_instance.test_return_base_random_key),
-        ("return_member_random_key", test_instance.test_return_member_random_key),
+        (
+            "return_base_random_key_specific",
+            test_instance.test_return_base_random_key_specific,
+        ),
+        (
+            "return_member_random_key_specific",
+            test_instance.test_return_member_random_key_specific,
+        ),
         ("microwave_bimax_product", test_instance.test_microwave_bimax_product),
         ("painting_gift_product", test_instance.test_painting_gift_product),
         ("flower_bag_product", test_instance.test_flower_bag_product),

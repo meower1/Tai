@@ -90,7 +90,7 @@ class SearchAgent:
             }
 
         # Step 3: Vector search
-        products = self._vector_search(embedding, top_k=3)
+        products = self._vector_search(embedding, top_k=10)
 
         # Get initial top product ID
         top_product_id = products[0]["product_id"] if products else None
@@ -295,60 +295,94 @@ Now process the given query and products:"""
     def _build_analysis_prompt(self, raw_query: str) -> str:
         """Build the analysis prompt for the AI agent."""
         return f"""
+Task:
 Clean the Persian product query by removing greetings, fillers, formal request phrases, and slang words.
 Convert any Persian digits (۰۱۲۳۴۵۶۷۸۹) to English digits (0123456789).
 
-Rules:
+Cleaning Rules
 
-Remove: سلام، داداشم، لطفاً، میخوام، ممنون، تشکر، درخواست، محصول، درخواست محصول
+Remove: سلام, داداشم, لطفاً, میخوام, ممنون, تشکر, درخواست, محصول, درخواست محصول
 
-Keep product codes, brands, colors, sizes, and descriptive product attributes (e.g., color, material, size, shipping option).
+Keep: product codes, brands, colors, sizes, descriptive product attributes (e.g., color, material, size, shipping/payment options).
 
-Labeling:
+Labeling Rules
 
 contains_product_code = true
 → If the query includes a product code, model, or specific name (e.g., A52, کد 225). Otherwise, false.
 
 asked_extra_features = true
-→ Set to true only if the user explicitly asks for information about product features, such as:
+→ Set to true only if the user explicitly asks a question about product features such as:
 
-Price, minimum/maximum price
+Price (“قیمت چند است؟”, “کمترین/بیشترین قیمت؟”)
 
 Warranty
 
-Number of shops or stock status
+Number of shops or stock status (“چند تا فروشگاه دارد؟”, “موجود است؟”)
 
-Availability in a specific city or region
+Availability in a specific city/region
 
-→ If features are only mentioned as product description (e.g., “3-seater”, “multiple colors”, “can be shipped nationwide”), this is part of the cleaned_query and does not count as extra features.
+→ Set to false if:
 
-Output format:
+The user only describes attributes (e.g., “سایز 60”, “مشکی”, “ارسال رایگان”, “پس‌کرایه”, “تحویل فوری”).
 
+The query includes polite purchase phrases or conditional mentions like “اگر موجود دارید”, “در صورت امکان ارسال”, “لطفاً راهنمایی کنید”. These are not explicit feature questions and should be treated as descriptive purchase context, not extra feature asks.
+
+Output Format
 {{
-    "cleaned_query": "cleaned Persian product name",
-    "contains_product_code": true/false,
-    "asked_extra_features": true/false
+  "cleaned_query": "cleaned Persian product name",
+  "contains_product_code": true/false,
+  "asked_extra_features": true/false
 }}
 
-Examples:
+Examples
 
-Input: سلام من یه میز قهوه ای کد ۲۲۵ میخوام داداشم
-Output: {{"cleaned_query": "میز قهوه ای کد 225", "contains_product_code": true, "asked_extra_features": false}}
+Input:
+سلام من یه میز قهوه ای کد ۲۲۵ میخوام داداشم
+Output:
 
-Input: لطفاً گوشی سامسونگ A۵۲ برام پیدا کن
-Output: {{"cleaned_query": "گوشی سامسونگ A52", "contains_product_code": true, "asked_extra_features": false}}
+{{"cleaned_query": "میز قهوه ای کد 225", "contains_product_code": true, "asked_extra_features": false}}
 
-Input: درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا
-Output: {{"cleaned_query": "فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا", "contains_product_code": false, "asked_extra_features": false}}
 
-Input: کمترین قیمت گوشی سامسونگ A54 رو برام پیدا کن
-Output: {{"cleaned_query": "گوشی سامسونگ A54", "contains_product_code": true, "asked_extra_features": true}}
+Input:
+لطفاً گوشی سامسونگ A۵۲ برام پیدا کن
+Output:
 
-Input: یه کفش آدیداس مشکی میخوام
-Output: {{"cleaned_query": "کفش آدیداس مشکی", "contains_product_code": false, "asked_extra_features": false}}
+{{"cleaned_query": "گوشی سامسونگ A52", "contains_product_code": true, "asked_extra_features": false}}
 
-Input: پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف که امکان ارسال به سراسر ایران دارد
-Output: {{"cleaned_query": "پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف امکان ارسال به سراسر ایران", "contains_product_code": false, "asked_extra_features": false}}
+
+Input:
+درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا
+Output:
+
+{{"cleaned_query": "فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا", "contains_product_code": false, "asked_extra_features": false}}
+
+
+Input:
+کمترین قیمت گوشی سامسونگ A54 رو برام پیدا کن
+Output:
+
+{{"cleaned_query": "گوشی سامسونگ A54", "contains_product_code": true, "asked_extra_features": true}}
+
+
+Input:
+یه کفش آدیداس مشکی میخوام
+Output:
+
+{{"cleaned_query": "کفش آدیداس مشکی", "contains_product_code": false, "asked_extra_features": false}}
+
+
+Input:
+پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف که امکان ارسال به سراسر ایران دارد
+Output:
+
+{{"cleaned_query": "پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف امکان ارسال به سراسر ایران", "contains_product_code": false, "asked_extra_features": false}}
+
+
+Input:
+سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون.
+Output:
+
+{{"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 مدل 122 پس کرایه", "contains_product_code": true, "asked_extra_features": false}}
 
 Input: {raw_query}
 Output:"""
@@ -370,7 +404,7 @@ Output:"""
             return []
 
     def _vector_search(
-        self, embedding: List[float], top_k: int = 5
+        self, embedding: List[float], top_k: int = 10
     ) -> List[Dict[str, Any]]:
         """Perform vector search using Elasticsearch."""
         if not self.es_client or not embedding:
@@ -384,7 +418,7 @@ Output:"""
                     "field": "embedding",
                     "query_vector": embedding,
                     "k": top_k,
-                    "num_candidates": top_k * 5,
+                    "num_candidates": top_k * 10,
                 },
                 "_source": {"excludes": ["embedding"]},
                 "size": top_k,
@@ -428,8 +462,6 @@ def search_products(query: str) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     # Test scenario
-    test_query = (
-        "شمع تزیینی شمعدونی پیچی سبز با ارتفاع ۲۵ سانتی‌متر که ۱ عددی است را می‌خواهم."
-    )
+    test_query = "سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) ممنون."
     result = search_products(test_query)
     print(json.dumps(result, ensure_ascii=False, indent=2))

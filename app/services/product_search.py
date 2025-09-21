@@ -281,7 +281,9 @@ Number of shops or stock status
 Availability in a specific city or region
 
 → If features are only mentioned as product description (e.g., “3-seater”, “multiple colors”, “can be shipped nationwide”), this is part of the cleaned_query and does not count as extra features.
-- پس کرایه is not a feature ex: سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون. this example does not ask about extra feature
+Shipping/payment terms such as «پس‌ کرایه», «ارسال رایگان», «تحویل فوری» are not extra feature questions.
+Treat them as descriptive attributes of the product and keep them inside cleaned_query.
+They must not activate asked_extra_features.
 
 Output format:
 
