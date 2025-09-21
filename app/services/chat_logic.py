@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import os
 from typing import Any, Dict, List, Optional
 
+from dotenv import load_dotenv
+
 from app.services.product_search import run_product_search
+
+load_dotenv()
 
 MAX_RESULTS = 10
 
@@ -80,11 +85,24 @@ def parse_command_from_message(
             "member_random_keys": None,
         }
 
-    return {
+    # Build the standard response
+    result = {
         "message": response_message,
         "base_random_keys": base_keys if base_keys else None,
         "member_random_keys": member_keys if member_keys else None,
     }
+
+    # Add debug information if DEBUG mode is enabled
+    if os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on"):
+        result["debug_info"] = {
+            "asked_extra_features": search_result.get("asked_extra_features", False),
+            "contains_product_code": search_result.get("contains_product_code", False),
+            "cleaned_query": search_result.get("cleaned_query", ""),
+            "top_product_id": search_result.get("top_product_id"),
+            "products": search_result.get("products", []),
+        }
+
+    return result
 
 
 def build_chat_response(chat_id: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
