@@ -255,38 +255,42 @@ class SearchAgent:
     @staticmethod
     def _build_analysis_prompt(raw_query: str) -> str:
         return f"""
-Clean the Persian product query by removing greetings, fillers, formal request phrases, and slang words.
+Task:
+Clean and analyze Persian product queries by removing unnecessary words while preserving product-specific information.
 Convert any Persian digits (۰۱۲۳۴۵۶۷۸۹) to English digits (0123456789).
 
-Rules:
+Cleaning Rules:
+Remove these common greeting/filler words ONLY: سلام, داداش, داداشم, لطفا, لطفاً, میخوام, می‌خوام, میخواهم, می‌خواهم, ممنون, ممنونم, تشکر, متشکرم, خواهشمندم
 
-Remove: سلام، داداشم، لطفاً، میخوام، ممنون، تشکر، درخواست، محصول، درخواست محصول
+IMPORTANT: Keep ALL product-related information including:
+- Product codes/models (e.g., کد 225, مدل 122, A52, GE9845)
+- Brand names
+- Specifications (سایز, رنگ, ظرفیت, etc.)
+- Materials (فلزی, سرامیکی, پلاستیکی, etc.)
+- Descriptive attributes
+- Shipping/payment terms (پس کرایه, پس‌کرایه, ارسال رایگان, تحویل فوری)
+- Conditional/polite phrases when part of product description (اگر موجود دارید, در صورت امکان)
 
-Keep product codes, brands, colors, sizes, and descriptive product attributes (e.g., color, material, size, shipping option).
+Product Code Detection (contains_product_code = true):
+Set to true if query contains ANY of these patterns:
+- "کد" followed by numbers/letters (کد 225, کد GE9845)
+- "مدل" followed by numbers/letters (مدل 122, مدل A52)
+- Alphanumeric product codes (A52, GE9845, J131)
+- Product-specific identifiers that look like codes
 
-Labeling:
+Feature Question Detection (asked_extra_features = true):
+Set to true ONLY for explicit questions that use interrogative words or question marks:
+- Questions about price: "قیمت چقدر است؟", "چند تومان؟", "کمترین قیمت", "متوسط قیمت"
+- Questions about features: "از چه موادی ساخته شده؟", "چه رنگی است؟", "ابعاد چقدر است؟"
+- Questions about availability: "چند فروشگاه دارد؟", "در کدام شهر موجود است؟"
+- Questions about specifications: "تراکم ... چقدر است؟", "متراژ ... چقدر است؟", "وضعیت محصول ... چگونه است؟"
 
-contains_product_code = true
-→ If the query includes a product code, model, or specific name (e.g., A52, کد 225). Otherwise, false.
+Set to false when:
+- User only states preferences without questions
+- Includes conditional phrases like "اگر موجود دارید" (not a question about current availability)
+- Mentions attributes as part of product description
 
-asked_extra_features = true
-→ Set to true only if the user explicitly asks for information about product features, such as:
-
-Price, minimum/maximum price
-
-Warranty
-
-Number of shops or stock status
-
-Availability in a specific city or region
-
-→ If features are only mentioned as product description (e.g., “3-seater”, “multiple colors”, “can be shipped nationwide”), this is part of the cleaned_query and does not count as extra features.
-Shipping/payment terms such as «پس‌ کرایه», «ارسال رایگان», «تحویل فوری» are not extra feature questions.
-Treat them as descriptive attributes of the product and keep them inside cleaned_query.
-They must not activate asked_extra_features.
-
-Output format:
-
+Output Format:
 {{
     "cleaned_query": "cleaned Persian product name",
     "contains_product_code": true/false,
@@ -295,23 +299,20 @@ Output format:
 
 Examples:
 
-Input: سلام من یه میز قهوه ای کد ۲۲۵ میخوام داداشم
-Output: {{"cleaned_query": "میز قهوه ای کد 225", "contains_product_code": true, "asked_extra_features": false}}
+Input: سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون.
+Output: {{"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 مدل 122 پس کرایه", "contains_product_code": true, "asked_extra_features": false}}
 
-Input: لطفاً گوشی سامسونگ A۵۲ برام پیدا کن
-Output: {{"cleaned_query": "گوشی سامسونگ A52", "contains_product_code": true, "asked_extra_features": false}}
+Input: تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟
+Output: {{"cleaned_query": "قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی 12 متری", "contains_product_code": false, "asked_extra_features": true}}
 
-Input: درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا
-Output: {{"cleaned_query": "فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا", "contains_product_code": false, "asked_extra_features": false}}
+Input: آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چند فروشگاه با ضمانت دارد؟
+Output: {{"cleaned_query": "آبمیوه گیری جنرال مدل GE9845 چند کاره", "contains_product_code": true, "asked_extra_features": true}}
 
-Input: کمترین قیمت گوشی سامسونگ A54 رو برام پیدا کن
-Output: {{"cleaned_query": "گوشی سامسونگ A54", "contains_product_code": true, "asked_extra_features": true}}
+Input: آیا می‌توانید به من بگویید که وضعیت محصول "رولت خوری دست ساز سرامیکی رودخانه" از نظر نو یا دست دوم بودن چگونه است؟
+Output: {{"cleaned_query": "رولت خوری دست ساز سرامیکی رودخانه", "contains_product_code": false, "asked_extra_features": true}}
 
-Input: یه کفش آدیداس مشکی میخوام
-Output: {{"cleaned_query": "کفش آدیداس مشکی", "contains_product_code": false, "asked_extra_features": false}}
-
-Input: پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف که امکان ارسال به سراسر ایران دارد
-Output: {{"cleaned_query": "پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف امکان ارسال به سراسر ایران", "contains_product_code": false, "asked_extra_features": false}}
+Input: می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟
+Output: {{"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true}}
 
 Input: {raw_query}
 Output:"""
@@ -372,21 +373,36 @@ Output:"""
     ) -> str:
         products_json = json.dumps(products, ensure_ascii=False)
         return f"""
-You are a product matching expert. Your task is to find the best matching product based on the product code/model in the query.
+You are a Persian product matching expert. Your task is to find the best matching product based on ALL identifying information in the query, with special focus on product codes/models.
 
 Query: "{cleaned_query}"
 Products: {products_json}
 
-Instructions:
-1. Extract the product code/model from the query (look for patterns like G0231, A52, etc.)
-2. Compare this code with the product_title of each product
-3. Find the EXACT match or closest match based on the code
-4. Sort products by relevance (best match first)
-5. Return the top_product_id (the product_id of the best match)
+Matching Strategy:
+1. First Priority - Exact Code/Model Match:
+   - Look for EXACT matches of product codes (e.g., "مدل 122", "کد GE9845", "A52")
+   - Product codes can appear in various formats:
+     * "مدل XXX" or "model XXX"
+     * "کد XXX" or "code XXX"
+     * Standalone alphanumeric codes
+   - The code in the product title might be formatted differently (with/without spaces, dashes, etc.)
 
-IMPORTANT: Focus primarily on matching the product code/model numbers exactly.
+2. Second Priority - Complete Product Name Match:
+   - If no code exists, match based on the complete product description
+   - Consider all key attributes: brand, type, material, size, color, features
 
-Return ONLY valid JSON in this exact format:
+3. Scoring Rules:
+   - EXACT code match = highest priority (even if other attributes differ slightly)
+   - When multiple products have the same code, prefer the one with more matching attributes
+   - For products without codes, use similarity of full product name
+
+Important Persian-specific Considerations:
+- "مدل" means "model"
+- "کد" means "code"
+- Numbers can be in Persian (۰۱۲۳۴۵۶۷۸۹) or English (0123456789)
+- Codes might have different formatting (122 vs ۱۲۲, GE9845 vs GE-9845)
+
+Return Format:
 {{
   "top_product_id": "product_id_of_best_match",
   "products": [
@@ -405,19 +421,33 @@ Return ONLY valid JSON in this exact format:
   ]
 }}
 
-Example:
-Query: "تابلو نقاشی هدیه هنری مدل G0231"
-Products: [
-  {{"product_id": "huwvhv", "product_title": "تابلو نقاشی هدیه هنری – G0230"}},
-  {{"product_id": "swokwl", "product_title": "تابلو نقاشی هدیه هنری – G0231"}}
-]
+Examples:
 
-You should return:
+Query: "ساعت دیواری مدرن فلزی سایز 60 مدل 122"
+Products: [
+  {{"product_id": "vbptlg", "product_title": "ساعت دیواری مدرن فلزی مدل 122 سایز 60"}},
+  {{"product_id": "ceohgl", "product_title": "ساعت دیواری مدرن فلزی سایز 60"}}
+]
+Return:
 {{
-  "top_product_id": "swokwl",
+  "top_product_id": "vbptlg",
   "products": [
-    {{"product_id": "swokwl", "product_title": "تابلو نقاشی هدیه هنری – G0231"}},
-    {{"product_id": "huwvhv", "product_title": "تابلو نقاشی هدیه هنری – G0230"}}
+    {{"product_id": "vbptlg", "product_title": "ساعت دیواری مدرن فلزی مدل 122 سایز 60"}},
+    {{"product_id": "ceohgl", "product_title": "ساعت دیواری مدرن فلزی سایز 60"}}
+  ]
+}}
+
+Query: "آبمیوه گیری جنرال مدل GE9845"
+Products: [
+  {{"product_id": "abc123", "product_title": "آبمیوه گیری جنرال GE9845 چند کاره"}},
+  {{"product_id": "def456", "product_title": "آبمیوه گیری جنرال مدل GE9840"}}
+]
+Return:
+{{
+  "top_product_id": "abc123",
+  "products": [
+    {{"product_id": "abc123", "product_title": "آبمیوه گیری جنرال GE9845 چند کاره"}},
+    {{"product_id": "def456", "product_title": "آبمیوه گیری جنرال مدل GE9840"}}
   ]
 }}
 
