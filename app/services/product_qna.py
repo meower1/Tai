@@ -257,6 +257,7 @@ Critical: Your response must be either:
 - A single number (for price/count questions)
 - A brief natural language answer (for feature questions)
 - "This information is not available." (when data is missing)
+- The numerican values must ALWAYS be returned in English and NOT in Persian
 
 Examples:
 Q: "از چه موادی ساخته شده است؟"
