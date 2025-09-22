@@ -461,6 +461,6 @@ def search_products(query: str) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     # Test scenario
-    test_query = "آیا میز بار DBP99 از چه جنسی ساخته شده است؟"
+    test_query = " مایکروفر صنعتی اینوکس Inox مدل I-3000 از چیست؟"
     result = search_products(test_query)
     print(json.dumps(result, ensure_ascii=False, indent=2))

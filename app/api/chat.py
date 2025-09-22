@@ -7,7 +7,7 @@ from app.services.chat_logic import build_chat_response
 router = APIRouter()
 
 
-@router.post("/chat")
-async def chat_endpoint(chat_request: ChatRequest) -> Dict[str, Any]:
-    messages = [message.model_dump() for message in chat_request.messages]
-    return build_chat_response(chat_request.chat_id, messages)
+# @router.post("/chat")
+# async def chat_endpoint(chat_request: ChatRequest) -> Dict[str, Any]:
+#     messages = [message.model_dump() for message in chat_request.messages]
+#     return build_chat_response(chat_request.chat_id, messages)

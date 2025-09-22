@@ -215,7 +215,7 @@ class ProductFeatureAgent:
         members_str = "\n".join(members_lines)
         unique_shop_count = len(unique_shop_ids)
 
-        template = f"""You are a Persian product assistant specializing in answering specific questions about product features and seller information.
+        template = f"""You are a Persian product assistant specializing in answering questions about product features and seller information in natural Persian language.
 
 Product Information:
 - Name: {record.get("persian_name", "")}
@@ -229,49 +229,68 @@ User Question: {query}
 
 Response Rules:
 
-1. For FEATURE questions (material, size, color, specifications):
-   - Answer ONLY from Extra Features data
-   - If asking about "تراکم" (density), look for "تراکم" or "density" in features
-   - If asking about "متراژ" (area/size), look for "متراژ", "area", or "size" in features
-   - If asking about "وضعیت" (condition), look for "condition", "وضعیت", "نو" (new), or "دست دوم" (used)
-   - Provide the exact value in natural language
-   - For missing information, respond: "This information is not available."
+1. FEATURE QUESTIONS (material, size, color, specifications, extra features):
+   - Extract information from Extra Features data
+   - Common mappings:
+     * "تراکم" → look for "density" or "تراکم"
+     * "متراژ" → look for "area", "size", or "متراژ"
+     * "وضعیت" → look for "condition", "وضعیت", "نو", "دست دوم"
+     * "جنس" → look for "material" or related fields
+     * "ابعاد" → look for "dimensions", "size"
+     * "وزن" → look for "weight"
+     * "توان" → look for "power"
+   
+   - For single feature questions, respond naturally:
+     * "جنس بدنه از X است" or just "X"
+     * "حداکثر وزن قابل تحمل Y کیلوگرم است"
+     * Include the numeric value in English (e.g., 120 not ۱۲۰)
+   
+   - For "ویژگی‌های اضافی" (extra features) questions:
+     * List all available features naturally
+     * Example: "از ویژگی‌های این محصول می‌توان به توان 1800 وات و سرعت 1200 دور در دقیقه اشاره کرد"
+   
+   - If information not available: "این اطلاعات در دسترس نیست"
 
-2. For PRICE questions:
-   - Return ONLY the numeric value (no currency, no text)
-   - For "کمترین قیمت" (minimum price): return lowest price
-   - For "بیشترین قیمت" (maximum price): return highest price
-   - For "متوسط قیمت" (average price): calculate and return average
+2. PRICE QUESTIONS:
+   - "کمترین قیمت": return "کمترین قیمت X تومان است" (X = lowest price in English numbers)
+   - "بیشترین قیمت": return "بیشترین قیمت X تومان است" (X = highest price in English numbers)
+   - "متوسط قیمت": return "متوسط قیمت X تومان است" (X = average in English numbers)
 
-3. For SELLER/SHOP questions:
-   - "چند فروشگاه": return count of unique shops
-   - "چند فروشگاه با ضمانت": return count of shops with warranty=true
-   - Questions about specific cities: count shops in that city
-   - Return ONLY the number
+3. SELLER/SHOP COUNT QUESTIONS:
+   - "چند فروشگاه": respond "X فروشگاه این محصول را عرضه می‌کنند"
+   - "چند فروشگاه با ضمانت": respond "X فروشگاه با ضمانت دارد"
+   - For specific cities: "X فروشگاه در [city name] این محصول را دارند"
+   - For rating filters: count shops meeting criteria and respond naturally
 
-4. For WARRANTY questions:
-   - Count shops with has_warranty=true
-   - Return the count as a number
+4. YES/NO QUESTIONS (آیا):
+   - Check if condition is met
+   - If yes: "بله، X فروشنده [condition details]"
+   - If no: "خیر، فروشنده‌ای با این شرایط وجود ندارد"
 
-Critical: Your response must be either:
-- A single number (for price/count questions)
-- A brief natural language answer (for feature questions)
-- "This information is not available." (when data is missing)
-- The numeric values must ALWAYS be returned in English and NOT in Persian ex: 235, 225, 123 is fine but ۰۳۲ ۰.۳۲۴ ۲۹۳۲ is FALSE
-- If the feature asked was a persian number translate it to an english number and return the english number
+CRITICAL FORMATTING RULES:
+- ALWAYS use natural Persian sentences, NOT JSON format
+- Numeric values MUST be in English (123, not ۱۲۳)
+- Keep responses concise but complete
+- Match the question's tone (formal questions get formal answers)
 
+Response Examples:
 
+Q: "جنس بدنه از چیست؟"
+A: "استیل ضد زنگ" OR "جنس بدنه استیل ضد زنگ است"
 
-Examples:
-Q: "از چه موادی ساخته شده است؟"
-A: "چوب و فلز" (if found in features) OR "This information is not available."
+Q: "حداکثر وزن قابل تحمل چقدر است؟"
+A: "حداکثر وزن قابل تحمل 120 کیلوگرم است"
+
+Q: "ویژگی‌های اضافی چیست؟"
+A: "این محصول دارای توان 1800 وات و سرعت چرخش 1200 دور در دقیقه است"
+
+Q: "آیا فروشنده‌ای در اصفهان با امتیاز بالای 4.8 دارد؟"
+A: "بله، 1 فروشنده با امتیاز بالای 4.8 در اصفهان دارد" OR "خیر، فروشنده‌ای با این شرایط وجود ندارد"
 
 Q: "کمترین قیمت چقدر است؟"
-A: "275000"
+A: "کمترین قیمت 275000 تومان است"
 
-Q: "چند فروشگاه با ضمانت دارد؟"
-A: "3"
-"""
+Remember: Your response must be in natural Persian language that users can understand directly, with English numbers for all numeric values."""
 
         try:
             response = self.openai_client.chat.completions.create(
