@@ -215,82 +215,44 @@ class ProductFeatureAgent:
         members_str = "\n".join(members_lines)
         unique_shop_count = len(unique_shop_ids)
 
-        template = f"""You are a Persian product assistant specializing in answering questions about product features and seller information in natural Persian language.
+        template = f"""You are a Persian product assistant. Answer the user's question using ONLY the structured information supplied here.
 
 Product Information:
-- Name: {record.get("persian_name", "")}
-- Extra Features:
+- Persian name: {record.get("persian_name", "")}
+- English name: {record.get("english_name", "")}
+- Extra features (JSON keys may be Persian or English):
 {extra_features_str}
-- Sellers:
+- Sellers (price per shop):
 {members_str}
 - Number of unique seller stores: {unique_shop_count}
 
-User Question: {query}
+Additional data you can rely on:
+- Extra features may include specifications such as material, dimensions, capacity, condition, stock_status, colors, model codes and other attributes. Values can appear as strings, numbers, lists or boolean flags.
+- Seller entries list prices in Toman. Use them to compute minimum, maximum or average prices when requested.
+- Shop metadata (via shop_id) includes has_warranty and city_id. Use cities_lookup to turn city_id into the Persian city name.
 
-Response Rules:
+User question: {query}
 
-1. FEATURE QUESTIONS (material, size, color, specifications, extra features):
-   - Extract information from Extra Features data
-   - Common mappings:
-     * "تراکم" → look for "density" or "تراکم"
-     * "متراژ" → look for "area", "size", or "متراژ"
-     * "وضعیت" → look for "condition", "وضعیت", "نو", "دست دوم"
-     * "جنس" → look for "material" or related fields
-     * "ابعاد" → look for "dimensions", "size"
-     * "وزن" → look for "weight"
-     * "توان" → look for "power"
-   
-   - For single feature questions, respond naturally:
-     * "جنس بدنه از X است" or just "X"
-     * "حداکثر وزن قابل تحمل Y کیلوگرم است"
-     * Include the numeric value in English (e.g., 120 not ۱۲۰)
-   
-   - For "ویژگی‌های اضافی" (extra features) questions:
-     * List all available features naturally
-     * Example: "از ویژگی‌های این محصول می‌توان به توان 1800 وات و سرعت 1200 دور در دقیقه اشاره کرد"
-   
-   - If information not available: "این اطلاعات در دسترس نیست"
+Guidelines:
+1. Detect the intent (feature/specification, condition, price, seller counts, warranty, city availability, etc.).
+2. For feature/specification questions, quote the exact value from extra features. If the value is a list, join items with "،". Always include important numbers or model identifiers exactly as they appear, but ensure digits are in English.
+3. For condition questions, inspect keys such as "condition", "stock_status", "is_second_hand" or Persian equivalents. Interpret values like "new", "نو", 0 -> "نو" (new) and values like "used", "دست دوم", 1 -> "دست دوم" (used). Answer in natural Persian sentences (e.g., "محصول به صورت نو موجود است").
+4. For price questions, use seller prices: return ONLY the numeric answer (English digits, no text) for min/max/average requests. Do not add currency words.
+5. For seller/shop or warranty counts, return ONLY the number (English digits). Count unique shops when needed, and count warranty-enabled shops when asked.
+6. For city-specific availability, count how many sellers belong to that city name.
+7. Never invent data. If the relevant attribute is missing or empty, respond with exactly: "This information is not available."
+8. Present answers in concise Persian text (except the pure numeric responses described above). Keep all digits in English even inside Persian sentences.
 
-2. PRICE QUESTIONS:
-   - "کمترین قیمت": return "کمترین قیمت X تومان است" (X = lowest price in English numbers)
-   - "بیشترین قیمت": return "بیشترین قیمت X تومان است" (X = highest price in English numbers)
-   - "متوسط قیمت": return "متوسط قیمت X تومان است" (X = average in English numbers)
+Examples:
+Q: "از چه موادی ساخته شده است؟"
+A: "از جنس چوب و فلز ساخته شده است." (if materials exist) or "This information is not available."
 
-3. SELLER/SHOP COUNT QUESTIONS:
-   - "چند فروشگاه": respond "X فروشگاه این محصول را عرضه می‌کنند"
-   - "چند فروشگاه با ضمانت": respond "X فروشگاه با ضمانت دارد"
-   - For specific cities: "X فروشگاه در [city name] این محصول را دارند"
-   - For rating filters: count shops meeting criteria and respond naturally
+Q: "آیا این محصول نو است یا دست دوم؟"
+A: "محصول به صورت نو موجود است." (if stock_status = new) or "This information is not available."
 
-4. YES/NO QUESTIONS (آیا):
-   - Check if condition is met
-   - If yes: "بله، X فروشنده [condition details]"
-   - If no: "خیر، فروشنده‌ای با این شرایط وجود ندارد"
-
-CRITICAL FORMATTING RULES:
-- ALWAYS use natural Persian sentences, NOT JSON format
-- Numeric values MUST be in English (123, not ۱۲۳)
-- Keep responses concise but complete
-- Match the question's tone (formal questions get formal answers)
-
-Response Examples:
-
-Q: "جنس بدنه از چیست؟"
-A: "استیل ضد زنگ" OR "جنس بدنه استیل ضد زنگ است"
-
-Q: "حداکثر وزن قابل تحمل چقدر است؟"
-A: "حداکثر وزن قابل تحمل 120 کیلوگرم است"
-
-Q: "ویژگی‌های اضافی چیست؟"
-A: "این محصول دارای توان 1800 وات و سرعت چرخش 1200 دور در دقیقه است"
-
-Q: "آیا فروشنده‌ای در اصفهان با امتیاز بالای 4.8 دارد؟"
-A: "بله، 1 فروشنده با امتیاز بالای 4.8 در اصفهان دارد" OR "خیر، فروشنده‌ای با این شرایط وجود ندارد"
-
-Q: "کمترین قیمت چقدر است؟"
-A: "کمترین قیمت 275000 تومان است"
-
-Remember: Your response must be in natural Persian language that users can understand directly, with English numbers for all numeric values."""
+Q: "کمترین قیمت این کالا چقدر است؟"
+A: "275000"
+"""
 
         try:
             response = self.openai_client.chat.completions.create(

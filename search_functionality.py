@@ -461,6 +461,6 @@ def search_products(query: str) -> Dict[str, Any]:
 
 if __name__ == "__main__":
     # Test scenario
-    test_query = " مایکروفر صنعتی اینوکس Inox مدل I-3000 از چیست؟"
+    test_query = "سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون."
     result = search_products(test_query)
     print(json.dumps(result, ensure_ascii=False, indent=2))

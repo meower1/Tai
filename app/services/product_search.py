@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
@@ -97,7 +98,12 @@ class SearchAgent:
         if debug_mode:
             logger.info("Generated embedding with %d dimensions", len(embedding))
 
-        products = self._vector_search(embedding, top_k=top_k)
+        products = self._search_products(
+            embedding,
+            cleaned_query,
+            query_analysis["contains_product_code"],
+            top_k=top_k,
+        )
         top_product_id: Optional[str] = None
         for product in products:
             product_id = product.get("product_id")
@@ -385,7 +391,7 @@ class SearchAgent:
 
     @staticmethod
     def _build_analysis_prompt(raw_query: str) -> str:
-        return f"""
+        prompt = """
 Task:
 Clean and analyze Persian product queries by removing unnecessary words while preserving product-specific information.
 Convert any Persian digits (۰۱۲۳۴۵۶۷۸۹) to English digits (0123456789).
@@ -434,31 +440,32 @@ Set to false when:
 - Mentions attributes as part of product description
 
 Output Format:
-{{
+{
     "cleaned_query": "cleaned Persian product name",
     "contains_product_code": true/false,
     "asked_extra_features": true/false
-}}
+}
 
 Examples:
 
 Input: سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون.
-Output: {{"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 مدل 122 پس کرایه", "contains_product_code": true, "asked_extra_features": false}}
+Output: {"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 مدل 122 پس کرایه", "contains_product_code": true, "asked_extra_features": false}
 
 Input: تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟
-Output: {{"cleaned_query": "قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی 12 متری", "contains_product_code": false, "asked_extra_features": true}}
+Output: {"cleaned_query": "قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی 12 متری", "contains_product_code": false, "asked_extra_features": true}
 
 Input: آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چند فروشگاه با ضمانت دارد؟
-Output: {{"cleaned_query": "آبمیوه گیری جنرال مدل GE9845 چند کاره", "contains_product_code": true, "asked_extra_features": true}}
+Output: {"cleaned_query": "آبمیوه گیری جنرال مدل GE9845 چند کاره", "contains_product_code": true, "asked_extra_features": true}
 
 Input: آیا می‌توانید به من بگویید که وضعیت محصول "رولت خوری دست ساز سرامیکی رودخانه" از نظر نو یا دست دوم بودن چگونه است؟
-Output: {{"cleaned_query": "رولت خوری دست ساز سرامیکی رودخانه", "contains_product_code": false, "asked_extra_features": true}}
+Output: {"cleaned_query": "رولت خوری دست ساز سرامیکی رودخانه", "contains_product_code": false, "asked_extra_features": true}
 
 Input: می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟
-Output: {{"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true}}
+Output: {"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true}
 
 Input: {raw_query}
 Output:"""
+        return prompt.replace("{raw_query}", raw_query)
 
     def _generate_embedding(self, text: str) -> List[float]:
         if not self.openai_client or not text.strip():
@@ -490,6 +497,387 @@ Output:"""
             logger.error("Error generating embedding: %s", exc)
             return []
 
+    def _search_products(
+        self,
+        embedding: List[float],
+        cleaned_query: str,
+        contains_product_code: bool,
+        top_k: int = 3,
+    ) -> List[Dict[str, Any]]:
+        if not embedding:
+            return []
+
+        if contains_product_code:
+            return self._hybrid_search(embedding, cleaned_query, top_k)
+
+        return self._vector_search(embedding, top_k=top_k)
+
+    def _hybrid_search(
+        self,
+        embedding: List[float],
+        cleaned_query: str,
+        top_k: int,
+    ) -> List[Dict[str, Any]]:
+        if not self.es_client:
+            return []
+
+        debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
+        fetch_size = max(top_k, min(top_k * 2, 20))
+        code_tokens = self._extract_product_code_tokens(cleaned_query)
+        keyword_tokens = self._extract_query_keywords(cleaned_query, code_tokens)
+
+        if debug_mode:
+            logger.info("Hybrid search enabled (product code detected)")
+            logger.info("Hybrid search code tokens: %s", code_tokens)
+            logger.info("Hybrid search keyword tokens: %s", keyword_tokens)
+
+        vector_products = self._vector_search(embedding, top_k=fetch_size)
+        lexical_products = self._lexical_search(
+            cleaned_query,
+            fetch_size,
+            code_tokens,
+        )
+
+        combined: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+
+        def add_products(products: List[Dict[str, Any]], base_score: float) -> None:
+            for idx, product in enumerate(products):
+                product_id = product.get("product_id")
+                if not product_id or product_id in seen_ids:
+                    continue
+
+                combined_product = dict(product)
+                match_score = self._score_product_match(
+                    combined_product.get("product_title", ""),
+                    code_tokens,
+                    keyword_tokens,
+                )
+                hybrid_score = base_score - idx + match_score
+                combined_product["_hybrid_score"] = hybrid_score
+
+                if debug_mode:
+                    combined_product["_debug_hybrid_base"] = base_score
+                    combined_product["_debug_match_score"] = match_score
+                    combined_product["_debug_hybrid_score"] = hybrid_score
+                else:
+                    combined_product.pop("_debug_score", None)
+                    combined_product.pop("_debug_rank", None)
+                    combined_product.pop("_debug_source", None)
+                    combined_product.pop("_debug_full_source", None)
+
+                combined.append(combined_product)
+                seen_ids.add(product_id)
+
+        add_products(lexical_products, 200.0)
+        add_products(vector_products, 100.0)
+
+        combined.sort(key=lambda item: item.get("_hybrid_score", 0), reverse=True)
+        final_results = combined[:top_k]
+
+        if debug_mode:
+            logger.info(
+                "Hybrid search combined results: %s",
+                json.dumps(final_results, indent=2, ensure_ascii=False),
+            )
+
+        for item in final_results:
+            item.pop("_hybrid_score", None)
+            if not debug_mode:
+                item.pop("_debug_hybrid_base", None)
+                item.pop("_debug_match_score", None)
+                item.pop("_debug_hybrid_score", None)
+
+        return final_results
+
+    def _lexical_search(
+        self,
+        cleaned_query: str,
+        top_k: int,
+        code_tokens: List[str],
+    ) -> List[Dict[str, Any]]:
+        if not self.es_client:
+            return []
+
+        debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
+        should_clauses: List[Dict[str, Any]] = []
+        stripped_query = cleaned_query.strip()
+        normalized_query = self._convert_persian_digits(stripped_query)
+
+        if stripped_query:
+            should_clauses.append(
+                {
+                    "match_phrase": {
+                        "persian_name": {
+                            "query": stripped_query,
+                            "boost": 8.0,
+                        }
+                    }
+                }
+            )
+            should_clauses.append(
+                {
+                    "match": {
+                        "persian_name": {
+                            "query": stripped_query,
+                            "operator": "or",
+                            "minimum_should_match": "70%",
+                            "boost": 6.0,
+                        }
+                    }
+                }
+            )
+            should_clauses.append(
+                {
+                    "multi_match": {
+                        "query": stripped_query,
+                        "fields": ["persian_name^2", "english_name"],
+                        "type": "most_fields",
+                        "minimum_should_match": "70%",
+                        "boost": 5.0,
+                    }
+                }
+            )
+
+        if normalized_query and normalized_query != stripped_query:
+            should_clauses.append(
+                {
+                    "match_phrase": {
+                        "persian_name": {
+                            "query": normalized_query,
+                            "boost": 7.5,
+                        }
+                    }
+                }
+            )
+
+        for token in code_tokens:
+            should_clauses.append(
+                {
+                    "match_phrase": {
+                        "persian_name": {
+                            "query": token,
+                            "boost": 12.0,
+                        }
+                    }
+                }
+            )
+            should_clauses.append(
+                {
+                    "match": {
+                        "persian_name": {
+                            "query": token,
+                            "boost": 9.0,
+                        }
+                    }
+                }
+            )
+
+        if not should_clauses:
+            return []
+
+        query_body = {
+            "query": {
+                "bool": {
+                    "should": should_clauses,
+                    "minimum_should_match": 1,
+                }
+            },
+            "_source": {"excludes": ["embedding"]},
+            "size": top_k,
+        }
+
+        if debug_mode:
+            logger.info(
+                "Lexical search query body: %s",
+                json.dumps(query_body, indent=2, ensure_ascii=False),
+            )
+
+        try:
+            index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
+            result = self.es_client.search(index=index_name, body=query_body)
+            hits = result.get("hits", {}).get("hits", [])
+
+            if debug_mode:
+                logger.info("Lexical search returned %d hits", len(hits))
+                logger.info(
+                    "Raw lexical search hits: %s",
+                    json.dumps(hits, indent=2, ensure_ascii=False),
+                )
+
+            products: List[Dict[str, Any]] = []
+            for i, hit in enumerate(hits):
+                product_data = self._format_product_hit(
+                    hit,
+                    i + 1,
+                    debug_mode,
+                    "lexical",
+                )
+                if not product_data:
+                    continue
+
+                if debug_mode:
+                    logger.info(
+                        "Lexical product %d: ID=%s, Score=%.4f, Title=%s",
+                        i + 1,
+                        product_data["product_id"],
+                        product_data.get("_debug_score", 0.0),
+                        product_data["product_title"],
+                    )
+
+                products.append(product_data)
+
+            if debug_mode:
+                logger.info(
+                    "Final lexical search products: %s",
+                    json.dumps(products, indent=2, ensure_ascii=False),
+                )
+
+            return products
+        except Exception as exc:
+            logger.error("Error performing lexical search: %s", exc)
+            return []
+
+    @staticmethod
+    def _extract_product_code_tokens(text: str) -> List[str]:
+        if not text:
+            return []
+
+        tokens: List[str] = []
+        seen: set[str] = set()
+        pattern = r"[A-Za-z0-9\u06F0-\u06F9]+(?:[-_][A-Za-z0-9\u06F0-\u06F9]+)*"
+
+        for match in re.finditer(pattern, text):
+            candidate = match.group(0)
+            normalized_candidate = SearchAgent._convert_persian_digits(candidate)
+
+            def add_token(value: str) -> None:
+                if value and any(ch.isdigit() for ch in value) and value not in seen:
+                    seen.add(value)
+                    tokens.append(value)
+
+            add_token(candidate)
+            add_token(normalized_candidate)
+
+        return tokens
+
+    def _normalize_for_match(self, text: str) -> str:
+        return self._convert_persian_digits(text).lower()
+
+    def _extract_query_keywords(
+        self, cleaned_query: str, code_tokens: List[str]
+    ) -> List[str]:
+        if not cleaned_query:
+            return []
+
+        normalized_codes = {self._normalize_for_match(token) for token in code_tokens if token}
+        stopwords = {
+            "سلام",
+            "پس",
+            "کرایه",
+            "اگر",
+            "موجود",
+            "دارید",
+            "لطفا",
+            "لطفاً",
+            "ممنون",
+            "ممنونم",
+            "تشکر",
+            "راهنمایی",
+            "کنید",
+            "هستم",
+            "میخوام",
+            "می‌خوام",
+            "میخواهم",
+            "می‌خواهم",
+        }
+
+        tokens = re.findall("[A-Za-z0-9؀-ۿ]+", cleaned_query)
+        keywords: List[str] = []
+        seen: set[str] = set()
+
+        for token in tokens:
+            normalized = self._normalize_for_match(token)
+            if len(normalized) < 2:
+                continue
+            if normalized in normalized_codes:
+                continue
+            if normalized in stopwords:
+                continue
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            keywords.append(normalized)
+
+        return keywords
+
+    def _score_product_match(
+        self,
+        product_title: str,
+        code_tokens: List[str],
+        keyword_tokens: List[str],
+    ) -> float:
+        if not product_title:
+            return 0.0
+
+        normalized_title = self._normalize_for_match(product_title)
+        unique_codes = [
+            self._normalize_for_match(token)
+            for token in code_tokens
+            if token
+        ]
+        dedup_codes: List[str] = []
+        seen_codes: set[str] = set()
+        for code in unique_codes:
+            if code and code not in seen_codes:
+                seen_codes.add(code)
+                dedup_codes.append(code)
+
+        score = 0.0
+        if dedup_codes:
+            code_hits = sum(1 for code in dedup_codes if code in normalized_title)
+            if code_hits == len(dedup_codes):
+                score += 120.0
+            elif code_hits:
+                score += 60.0 * (code_hits / len(dedup_codes))
+            else:
+                score -= 40.0
+
+        keyword_hits = sum(1 for keyword in keyword_tokens if keyword and keyword in normalized_title)
+        score += keyword_hits * 10.0
+
+        return score
+
+
+    def _format_product_hit(
+        self,
+        hit: Dict[str, Any],
+        rank: int,
+        debug_mode: bool,
+        debug_source: str,
+    ) -> Optional[Dict[str, Any]]:
+        source = hit.get("_source", {})
+        product_id = source.get("id")
+        if not product_id:
+            return None
+
+        product_title = source.get(
+            "persian_name",
+            source.get("english_name", "نامشخص"),
+        )
+        product_data: Dict[str, Any] = {
+            "product_id": product_id,
+            "product_title": product_title,
+        }
+
+        if debug_mode:
+            product_data["_debug_score"] = hit.get("_score", 0)
+            product_data["_debug_rank"] = rank
+            product_data["_debug_source"] = debug_source
+            product_data["_debug_full_source"] = source
+
+        return product_data
+
     def _vector_search(
         self, embedding: List[float], top_k: int = 3
     ) -> List[Dict[str, Any]]:
@@ -513,7 +901,8 @@ Output:"""
 
             if debug_mode:
                 logger.info(
-                    "Vector search query body: %s", json.dumps(query_body, indent=2)
+                    "Vector search query body: %s",
+                    json.dumps(query_body, indent=2),
                 )
 
             result = self.es_client.search(index=index_name, body=query_body)
@@ -528,24 +917,21 @@ Output:"""
 
             products: List[Dict[str, Any]] = []
             for i, hit in enumerate(hits):
-                source = hit.get("_source", {})
-                score = hit.get("_score", 0)
-                product_data = {
-                    "product_id": source.get("id"),
-                    "product_title": source.get(
-                        "persian_name", source.get("english_name", "نامشخص")
-                    ),
-                }
+                product_data = self._format_product_hit(
+                    hit,
+                    i + 1,
+                    debug_mode,
+                    "vector",
+                )
+                if not product_data:
+                    continue
 
                 if debug_mode:
-                    product_data["_debug_score"] = score
-                    product_data["_debug_rank"] = i + 1
-                    product_data["_debug_full_source"] = source
                     logger.info(
-                        "Product %d: ID=%s, Score=%.4f, Title=%s",
+                        "Vector product %d: ID=%s, Score=%.4f, Title=%s",
                         i + 1,
                         product_data["product_id"],
-                        score,
+                        product_data.get("_debug_score", 0.0),
                         product_data["product_title"],
                     )
 
@@ -567,7 +953,7 @@ Output:"""
         cleaned_query: str, products: List[Dict[str, Any]]
     ) -> str:
         products_json = json.dumps(products, ensure_ascii=False)
-        return f"""
+        prompt = """
 You are a Persian product matching expert. Your task is to find the best matching product based on ALL identifying information in the query, with special focus on product codes/models.
 
 Query: "{cleaned_query}"
@@ -652,6 +1038,7 @@ Return:
 }}
 
 Now process the given query and products:"""
+        return prompt.format(cleaned_query=cleaned_query, products_json=products_json)
 
 
 _search_agent: Optional[SearchAgent] = None
