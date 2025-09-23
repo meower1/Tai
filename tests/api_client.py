@@ -11,43 +11,44 @@ import os
 
 class TaiAPIClient:
     """Client for making HTTP requests to the Tai API running in Docker."""
-    
+
     def __init__(self, base_url: str = "http://127.0.0.1:8000"):
         self.base_url = base_url
         self.session = requests.Session()
-        self.session.headers.update({
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-        })
-    
+        self.session.headers.update(
+            {"Content-Type": "application/json", "Accept": "application/json"}
+        )
+
     def chat(self, chat_id: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Send a chat request to the API endpoint.
-        
+
         Args:
             chat_id: Unique identifier for the chat session
             messages: List of message objects with 'type' and 'content' fields
-            
+
         Returns:
             API response as dictionary
-            
+
         Raises:
             requests.RequestException: If the API request fails
             ValueError: If the response is not valid JSON
         """
         url = f"{self.base_url}/chat"
-        payload = {
-            "chat_id": chat_id,
-            "messages": messages
-        }
-        
+        payload = {"chat_id": chat_id, "messages": messages}
+
         try:
             # Use basic requests without session
-            response = requests.post(url, json=payload, timeout=60, headers={
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-            })
-            
+            response = requests.post(
+                url,
+                json=payload,
+                timeout=60,
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                },
+            )
+
             response.raise_for_status()
             return response.json()
         except requests.exceptions.ConnectionError:
@@ -65,27 +66,29 @@ class TaiAPIClient:
             raise ValueError(f"Invalid JSON response: {response.text}")
 
 
-def build_chat_response_via_api(chat_id: str, messages: List[Dict[str, Any]]) -> Dict[str, Any]:
+def build_chat_response_via_api(
+    chat_id: str, messages: List[Dict[str, Any]]
+) -> Dict[str, Any]:
     """
     Drop-in replacement for build_chat_response that uses HTTP API instead of direct function call.
-    
+
     This function has the same signature as the original build_chat_response but makes
     an HTTP request to the Docker container instead of calling the function directly.
-    
+
     Args:
         chat_id: Unique identifier for the chat session
         messages: List of message objects with 'type' and 'content' fields
-        
+
     Returns:
         API response as dictionary (without debug_info for cleaner test assertions)
     """
     client = TaiAPIClient()
     result = client.chat(chat_id, messages)
-    
+
     # Remove debug_info to match the original function's behavior in non-debug mode
-    if 'debug_info' in result:
-        del result['debug_info']
-    
+    if "debug_info" in result:
+        del result["debug_info"]
+
     return result
 
 

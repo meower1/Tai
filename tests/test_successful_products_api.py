@@ -26,7 +26,9 @@ class TestSuccessfulProductsAPI:
 
     def test_kitchen_carpet_velvet_code_04_api(self):
         """Test ID: t140 - Kitchen velvet carpet with brake code 04 via API"""
-        request_text = "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
+        request_text = (
+            "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
+        )
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
@@ -36,7 +38,9 @@ class TestSuccessfulProductsAPI:
 
     def test_tesla_coffee_table_material_api(self):
         """Test ID: t347 - Tesla coffee table material inquiry via API"""
-        request_text = "آیا می‌توانید بگویید جنس میز جلومبلی مدل تسلا از چه موادی ساخته شده است؟"
+        request_text = (
+            "آیا می‌توانید بگویید جنس میز جلومبلی مدل تسلا از چه موادی ساخته شده است؟"
+        )
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
@@ -98,12 +102,27 @@ def run_api_tests():
 
     test_methods = [
         ("ping_sanity_check_api", test_instance.test_ping_sanity_check_api),
-        ("kitchen_carpet_velvet_code_04_api", test_instance.test_kitchen_carpet_velvet_code_04_api),
-        ("tesla_coffee_table_material_api", test_instance.test_tesla_coffee_table_material_api),
-        ("stone_marquetry_painting_warranty_count_api", test_instance.test_stone_marquetry_painting_warranty_count_api),
-        ("tile_painting_puzzle_min_price_api", test_instance.test_tile_painting_puzzle_min_price_api),
+        (
+            "kitchen_carpet_velvet_code_04_api",
+            test_instance.test_kitchen_carpet_velvet_code_04_api,
+        ),
+        (
+            "tesla_coffee_table_material_api",
+            test_instance.test_tesla_coffee_table_material_api,
+        ),
+        (
+            "stone_marquetry_painting_warranty_count_api",
+            test_instance.test_stone_marquetry_painting_warranty_count_api,
+        ),
+        (
+            "tile_painting_puzzle_min_price_api",
+            test_instance.test_tile_painting_puzzle_min_price_api,
+        ),
         ("microwave_bimax_product_api", test_instance.test_microwave_bimax_product_api),
-        ("material_bar_table_dbp99_api", test_instance.test_material_bar_table_dbp99_api),
+        (
+            "material_bar_table_dbp99_api",
+            test_instance.test_material_bar_table_dbp99_api,
+        ),
     ]
 
     for test_name, test_method in test_methods:
@@ -119,7 +138,7 @@ def run_api_tests():
 if __name__ == "__main__":
     print("Running API tests against Docker container...")
     print("Make sure Docker is running: docker compose up -d")
-    
+
     try:
         results = run_api_tests()
 

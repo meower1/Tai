@@ -13,13 +13,20 @@ import os
 from typing import Dict, Any, List, Optional
 
 # Choose between direct function calls or HTTP API calls based on environment variable
-USE_API_CLIENT = os.getenv("USE_API_CLIENT", "false").lower() in ("true", "1", "yes", "on")
+USE_API_CLIENT = os.getenv("USE_API_CLIENT", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+    "on",
+)
 
 if USE_API_CLIENT:
     from tests.api_client import build_chat_response_via_api as build_chat_response
+
     print("🌐 Using HTTP API client for tests (Docker container must be running)")
 else:
     from app.services.chat_logic import build_chat_response
+
     print("🔧 Using direct function calls for tests")
 
 
@@ -353,7 +360,9 @@ class TestSuccessfulProducts:
 
     def test_kitchen_carpet_velvet_code_04(self):
         """Test ID: t140 - Kitchen velvet carpet with brake code 04"""
-        request_text = "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
+        request_text = (
+            "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
+        )
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
@@ -363,7 +372,9 @@ class TestSuccessfulProducts:
 
     def test_tesla_coffee_table_material(self):
         """Test ID: t347 - Tesla coffee table material inquiry"""
-        request_text = "آیا می‌توانید بگویید جنس میز جلومبلی مدل تسلا از چه موادی ساخته شده است؟"
+        request_text = (
+            "آیا می‌توانید بگویید جنس میز جلومبلی مدل تسلا از چه موادی ساخته شده است؟"
+        )
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
