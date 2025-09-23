@@ -11,6 +11,7 @@ from elasticsearch import Elasticsearch
 import openai
 
 from app.services.product_qna import get_feature_agent
+from app.services.product_comparison import get_comparison_agent
 
 load_dotenv()
 
@@ -24,6 +25,7 @@ class SearchAgent:
         self.es_client: Optional[Elasticsearch] = None
         self.openai_client: Optional[openai.OpenAI] = None
         self.feature_agent = get_feature_agent()
+        self.comparison_agent = get_comparison_agent()
         self._setup_clients()
 
     def _setup_clients(self) -> None:
@@ -82,6 +84,24 @@ class SearchAgent:
         query_analysis = self._analyze_query(raw_query)
         cleaned_query = query_analysis["cleaned_query"]
 
+        if query_analysis.get("compares_products"):
+            comparison_result = self._handle_product_comparison(raw_query, query_analysis)
+            if comparison_result:
+                if debug_mode:
+                    logger.info(
+                        "Comparison flow result: %s",
+                        json.dumps(comparison_result, indent=2, ensure_ascii=False),
+                    )
+                return comparison_result
+
+            if debug_mode:
+                logger.info(
+                    "Comparison flow fallback activated; continuing with standard search"
+                )
+
+            query_analysis["compares_products"] = False
+            query_analysis["compared_products"] = []
+
         if debug_mode:
             logger.info(
                 "Query analysis result: %s",
@@ -122,6 +142,9 @@ class SearchAgent:
             "message": None,
             "base_random_keys": base_keys,
             "member_random_keys": [],
+            "compares_products": query_analysis.get("compares_products", False),
+            "compared_products": query_analysis.get("compared_products", []),
+            "comparison_debug": None,
         }
 
         if debug_mode:
@@ -191,6 +214,9 @@ class SearchAgent:
             "message": None,
             "base_random_keys": [],
             "member_random_keys": [],
+            "compares_products": query_analysis.get("compares_products", False),
+            "compared_products": query_analysis.get("compared_products", []),
+            "comparison_debug": None,
         }
 
     def _answer_feature_question(self, product_id: str, query: str) -> Optional[str]:
@@ -201,6 +227,192 @@ class SearchAgent:
         except Exception as exc:  # Defensive guard; feature agent logs details
             logger.error("Error answering feature question: %s", exc)
             return None
+
+    def _extract_product_extra_features(self, product_id: str) -> Dict[str, Any]:
+        if not self.feature_agent:
+            return {}
+
+        try:
+            record = self.feature_agent.get_product_by_id(product_id)
+        except Exception as exc:
+            logger.error(
+                "Error retrieving product %s for comparison debug: %s", product_id, exc
+            )
+            return {}
+
+        if not record:
+            return {}
+
+        extra_features = record.get("extra_features", {})
+
+        if isinstance(extra_features, str):
+            try:
+                extra_features = json.loads(extra_features)
+            except Exception:
+                extra_features = {}
+
+        if not isinstance(extra_features, dict):
+            return {}
+
+        return extra_features
+
+    def _handle_product_comparison(
+        self, raw_query: str, query_analysis: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        candidates: List[Dict[str, Any]] = []
+        for item in query_analysis.get("compared_products", []):
+            if isinstance(item, dict) and item.get("product_id"):
+                candidates.append(item)
+
+        if len(candidates) < 2:
+            logger.warning(
+                "Comparison detected but unable to resolve two products: %s",
+                query_analysis.get("compared_products"),
+            )
+            return None
+
+        candidates = candidates[:2]
+
+        if not self.comparison_agent:
+            logger.error("Comparison agent unavailable")
+            return None
+
+        product_ids = [candidate["product_id"] for candidate in candidates]
+        comparison_response = self.comparison_agent.compare_products(
+            product_ids, raw_query
+        )
+
+        if not comparison_response or not isinstance(
+            comparison_response.get("message"), str
+        ):
+            logger.error("Comparison agent returned invalid response: %s", comparison_response)
+            return None
+
+        best_id = comparison_response.get("best_product_id")
+        if best_id not in product_ids:
+            logger.warning(
+                "Comparison agent best id not among candidates: %s", best_id
+            )
+            best_id = None
+
+        products_list = self._collect_comparison_products(candidates)
+
+        comparison_details: List[Dict[str, Any]] = []
+        for candidate, product_id in zip(candidates, product_ids):
+            comparison_details.append(
+                {
+                    "input_cleaned_query": candidate.get("cleaned_query"),
+                    "top_product_id": product_id,
+                    "search_results": (candidate.get("products", []) or [])[:3],
+                    "extra_features": self._extract_product_extra_features(product_id),
+                }
+            )
+
+        comparison_debug = {
+            "products": comparison_details,
+            "best_product_id": best_id,
+        }
+
+        return {
+            "asked_extra_features": False,
+            "contains_product_code": query_analysis.get("contains_product_code", False),
+            "cleaned_query": query_analysis.get("cleaned_query", ""),
+            "top_product_id": best_id,
+            "products": products_list,
+            "message": comparison_response.get("message"),
+            "base_random_keys": [best_id] if best_id else [],
+            "member_random_keys": [],
+            "compares_products": True,
+            "compared_products": product_ids,
+            "comparison_debug": comparison_debug,
+        }
+
+    def _collect_comparison_products(
+        self, candidates: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        merged: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+
+        for candidate in candidates:
+            for product in candidate.get("products", []):
+                product_id = product.get("product_id")
+                if not product_id or product_id in seen_ids:
+                    continue
+                merged.append(product)
+                seen_ids.add(product_id)
+
+        for candidate in candidates:
+            product_id = candidate.get("product_id")
+            if product_id and product_id not in seen_ids:
+                merged.append(  # minimal fallback when no search details present
+                    {
+                        "product_id": product_id,
+                        "product_title": candidate.get("product_title"),
+                    }
+                )
+                seen_ids.add(product_id)
+
+        return merged
+
+    def _resolve_product_for_comparison(
+        self, cleaned_query: str, contains_product_code: bool
+    ) -> Optional[Dict[str, Any]]:
+        embedding = self._generate_embedding(cleaned_query)
+        if not embedding:
+            return None
+
+        products = self._search_products(
+            embedding,
+            cleaned_query,
+            contains_product_code,
+            top_k=3,
+        )
+
+        if not products:
+            return None
+
+        interim_result = {
+            "asked_extra_features": False,
+            "contains_product_code": contains_product_code,
+            "cleaned_query": cleaned_query,
+            "top_product_id": products[0].get("product_id"),
+            "products": products,
+            "message": None,
+            "base_random_keys": [],
+            "member_random_keys": [],
+            "compares_products": False,
+            "compared_products": [],
+        }
+
+        if contains_product_code:
+            interim_result = self._refine_product_code_results(interim_result)
+
+        top_product_id = interim_result.get("top_product_id")
+        if not top_product_id:
+            return None
+
+        selected = next(
+            (
+                item
+                for item in interim_result.get("products", [])
+                if item.get("product_id") == top_product_id
+            ),
+            None,
+        )
+
+        product_title = None
+        if selected and isinstance(selected.get("product_title"), str):
+            product_title = selected.get("product_title")
+        elif interim_result.get("products"):
+            product_title = interim_result["products"][0].get("product_title")
+
+        return {
+            "product_id": top_product_id,
+            "product_title": product_title,
+            "products": interim_result.get("products", []),
+            "cleaned_query": cleaned_query,
+            "contains_product_code": contains_product_code,
+        }
 
     def _refine_product_code_results(
         self, initial_result: Dict[str, Any]
@@ -361,6 +573,8 @@ class SearchAgent:
                 "cleaned_query": self._convert_persian_digits(raw_query.strip()),
                 "contains_product_code": False,
                 "asked_extra_features": False,
+                "compares_products": False,
+                "compared_products": [],
             }
 
         prompt = self._build_analysis_prompt(raw_query)
@@ -374,12 +588,58 @@ class SearchAgent:
             response_text = response.choices[0].message.content.strip()
             result = json.loads(response_text)
             cleaned = self._convert_persian_digits(result.get("cleaned_query", ""))
+
+            compares_products = bool(result.get("compares_products", False))
+            comparison_targets: List[Dict[str, Any]] = []
+
+            raw_compared = result.get("compared_products", [])
+            if isinstance(raw_compared, list):
+                for item in raw_compared:
+                    cleaned_item = ""
+                    contains_code = False
+
+                    if isinstance(item, dict):
+                        cleaned_item = item.get("cleaned_query", "")
+                        contains_code = bool(item.get("contains_product_code", False))
+                    elif isinstance(item, str):
+                        cleaned_item = item
+                    else:
+                        continue
+
+                    cleaned_item = self._convert_persian_digits(cleaned_item.strip())
+                    if cleaned_item:
+                        comparison_targets.append(
+                            {
+                                "cleaned_query": cleaned_item,
+                                "contains_product_code": contains_code,
+                            }
+                        )
+
+            comparison_results: List[Dict[str, Any]] = []
+            if compares_products:
+                for target in comparison_targets[:2]:
+                    resolved = self._resolve_product_for_comparison(
+                        target["cleaned_query"], target["contains_product_code"]
+                    )
+                    if resolved:
+                        comparison_results.append(resolved)
+
+            if len(comparison_results) < 2:
+                compares_products = False
+                comparison_results = []
+
+            asked_extra_features = bool(result.get("asked_extra_features", False))
+            if compares_products:
+                asked_extra_features = False
+
             return {
                 "cleaned_query": cleaned,
                 "contains_product_code": bool(
                     result.get("contains_product_code", False)
                 ),
-                "asked_extra_features": bool(result.get("asked_extra_features", False)),
+                "asked_extra_features": asked_extra_features,
+                "compares_products": compares_products,
+                "compared_products": comparison_results,
             }
         except (json.JSONDecodeError, Exception) as exc:
             logger.error("Error analyzing query: %s", exc)
@@ -387,6 +647,8 @@ class SearchAgent:
                 "cleaned_query": self._convert_persian_digits(raw_query.strip()),
                 "contains_product_code": False,
                 "asked_extra_features": False,
+                "compares_products": False,
+                "compared_products": [],
             }
 
     @staticmethod
@@ -439,11 +701,24 @@ Set to false when:
 - Includes conditional phrases like "اگر موجود دارید" (not a question about current availability)
 - Mentions attributes as part of product description
 
+Product Comparison Detection (compares_products = true):
+- Detect when the user explicitly compares exactly two distinct products/bases.
+- Preserve every identifier for each product (names, model codes, attributes) in its own cleaned_query entry.
+- For comparisons, populate compared_products with TWO objects of the form:
+  {"cleaned_query": "...", "contains_product_code": true/false}
+- When compares_products is true, force asked_extra_features to false to avoid running both flows.
+- If you cannot confidently extract two products, set compares_products to false and return an empty compared_products list.
+
 Output Format:
 {
     "cleaned_query": "cleaned Persian product name",
     "contains_product_code": true/false,
-    "asked_extra_features": true/false
+    "asked_extra_features": true/false,
+    "compares_products": true/false,
+    "compared_products": [
+        {"cleaned_query": "product A", "contains_product_code": true/false},
+        {"cleaned_query": "product B", "contains_product_code": true/false}
+    ]
 }
 
 Examples:
@@ -462,6 +737,18 @@ Output: {"cleaned_query": "رولت خوری دست ساز سرامیکی رود
 
 Input: می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟
 Output: {"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true}
+
+Input: کدام یک از این ماگ‌های خرید "ماگ-لیوان هندوانه فانتزی و کارتونی کد 1375" یا "ماگ لته خوری سرامیکی با زیره کد 741" برای نوجوان مناسب‌تر است؟
+Output: {
+  "cleaned_query": "ماگ لیوان هندوانه فانتزی کارتونی کد 1375 و ماگ لته خوری سرامیکی با زیره کد 741",
+  "contains_product_code": true,
+  "asked_extra_features": false,
+  "compares_products": true,
+  "compared_products": [
+    {"cleaned_query": "ماگ لیوان هندوانه فانتزی کارتونی کد 1375", "contains_product_code": true},
+    {"cleaned_query": "ماگ لته خوری سرامیکی با زیره کد 741", "contains_product_code": true}
+  ]
+}
 
 Input: {raw_query}
 Output:"""

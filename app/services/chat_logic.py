@@ -106,6 +106,9 @@ def parse_command_from_message(
                     p for p in search_result.get("products", []) if "_debug_score" in p
                 ],
             },
+            "compares_products": search_result.get("compares_products", False),
+            "compared_products": search_result.get("compared_products", []),
+            "product_compare": search_result.get("comparison_debug"),
             "refinement_applied": search_result.get("contains_product_code", False)
             and search_result.get("products", []),
         }
