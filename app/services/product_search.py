@@ -228,34 +228,6 @@ class SearchAgent:
             logger.error("Error answering feature question: %s", exc)
             return None
 
-    def _extract_product_extra_features(self, product_id: str) -> Dict[str, Any]:
-        if not self.feature_agent:
-            return {}
-
-        try:
-            record = self.feature_agent.get_product_by_id(product_id)
-        except Exception as exc:
-            logger.error(
-                "Error retrieving product %s for comparison debug: %s", product_id, exc
-            )
-            return {}
-
-        if not record:
-            return {}
-
-        extra_features = record.get("extra_features", {})
-
-        if isinstance(extra_features, str):
-            try:
-                extra_features = json.loads(extra_features)
-            except Exception:
-                extra_features = {}
-
-        if not isinstance(extra_features, dict):
-            return {}
-
-        return extra_features
-
     def _handle_product_comparison(
         self, raw_query: str, query_analysis: Dict[str, Any]
     ) -> Optional[Dict[str, Any]]:
@@ -297,14 +269,28 @@ class SearchAgent:
 
         products_list = self._collect_comparison_products(candidates)
 
+        comparison_records = comparison_response.get("records")
+        records_by_id = {}
+        if isinstance(comparison_records, list):
+            for record in comparison_records:
+                product_id = record.get("product_id")
+                if product_id:
+                    records_by_id[product_id] = record
+
         comparison_details: List[Dict[str, Any]] = []
         for candidate, product_id in zip(candidates, product_ids):
+            record_data = records_by_id.get(product_id, {})
             comparison_details.append(
                 {
                     "input_cleaned_query": candidate.get("cleaned_query"),
                     "top_product_id": product_id,
                     "search_results": (candidate.get("products", []) or [])[:3],
-                    "extra_features": self._extract_product_extra_features(product_id),
+                    "extra_features": record_data.get("extra_features", {}),
+                    "members": record_data.get("members_data", []),
+                    "shops": record_data.get("shops_lookup", {}),
+                    "cities": record_data.get("cities_lookup", {}),
+                    "summary": record_data.get("summary", {}),
+                    "member_rows": record_data.get("member_rows", []),
                 }
             )
 

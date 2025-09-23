@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import openai
 from dotenv import load_dotenv
@@ -84,6 +84,7 @@ class ProductComparisonAgent:
             return {
                 "message": message,
                 "best_product_id": best_product_id,
+                "records": comparison_records,
             }
         except (json.JSONDecodeError, Exception) as exc:
             logger.error("Error in product comparison agent: %s", exc)
@@ -111,34 +112,256 @@ class ProductComparisonAgent:
         else:
             extra_features = {}
 
+        members_keys = record.get("members", []) or []
+        members_data = (
+            self.feature_agent.get_members_data(members_keys)
+            if members_keys
+            else []
+        )
+
+        shop_ids = [
+            member.get("shop_id")
+            for member in members_data
+            if member.get("shop_id")
+        ]
+        shops_lookup = (
+            self.feature_agent.get_shops_lookup(shop_ids) if shop_ids else {}
+        )
+
+        city_ids = [
+            shops_lookup[shop_id].get("city_id")
+            for shop_id in shops_lookup
+            if shops_lookup[shop_id].get("city_id") is not None
+        ]
+        cities_lookup = (
+            self.feature_agent.get_cities_lookup(city_ids) if city_ids else {}
+        )
+
+        member_rows, summary = self._build_member_summary(
+            members_data, shops_lookup, cities_lookup
+        )
+
         return {
             "product_id": product_id,
             "persian_name": record.get("persian_name", ""),
             "english_name": record.get("english_name", ""),
             "extra_features": extra_features,
+            "members_data": members_data,
+            "shops_lookup": shops_lookup,
+            "cities_lookup": cities_lookup,
+            "member_rows": member_rows,
+            "summary": summary,
         }
+
+    @staticmethod
+    def _normalize_price(value: Any) -> Optional[int]:
+        if isinstance(value, (int, float)):
+            return int(value)
+        if isinstance(value, str):
+            digits = value.replace(",", "").strip()
+            if not digits:
+                return None
+            if digits.isdigit():
+                return int(digits)
+            try:
+                return int(float(digits))
+            except ValueError:
+                return None
+        return None
+
+    def _build_member_summary(
+        self,
+        members_data: List[Dict[str, Any]],
+        shops_lookup: Dict[str, Dict[str, Any]],
+        cities_lookup: Dict[Any, Dict[str, Any]],
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        member_rows: List[Dict[str, Any]] = []
+        unique_shops: set[str] = set()
+        unique_cities: set[str] = set()
+        warranty_shops: set[str] = set()
+
+        city_stats: Dict[str, Dict[str, Any]] = {}
+
+        for member in members_data:
+            shop_id = member.get("shop_id")
+            price = member.get("price")
+            shop_info = shops_lookup.get(shop_id, {})
+            city_id = shop_info.get("city_id")
+            city_info = cities_lookup.get(city_id, {}) if city_id is not None else {}
+            city_name = city_info.get("name") or "Unknown"
+            has_warranty = bool(shop_info.get("has_warranty", False))
+            shop_score = shop_info.get("score")
+
+            normalized_price = self._normalize_price(price)
+
+            if shop_id:
+                unique_shops.add(shop_id)
+            unique_cities.add(city_name)
+            if has_warranty and shop_id:
+                warranty_shops.add(shop_id)
+
+            city_entry = city_stats.setdefault(
+                city_name,
+                {
+                    "member_count": 0,
+                    "_shop_ids": set(),
+                    "_warranty_shop_ids": set(),
+                    "_prices": [],
+                },
+            )
+
+            city_entry["member_count"] += 1
+            if shop_id:
+                city_entry["_shop_ids"].add(shop_id)
+                if has_warranty:
+                    city_entry["_warranty_shop_ids"].add(shop_id)
+            if normalized_price is not None:
+                city_entry["_prices"].append(normalized_price)
+
+            member_rows.append(
+                {
+                    "random_key": member.get("random_key"),
+                    "shop_id": shop_id,
+                    "price": normalized_price if normalized_price is not None else price,
+                    "has_warranty": has_warranty,
+                    "shop_score": shop_score,
+                    "city_name": city_name,
+                }
+            )
+
+        for city_name, city_entry in city_stats.items():
+            prices = city_entry.pop("_prices")
+            shop_ids = city_entry.pop("_shop_ids")
+            warranty_ids = city_entry.pop("_warranty_shop_ids")
+
+            city_entry["shop_count"] = len(shop_ids)
+            city_entry["warranty_shop_count"] = len(warranty_ids)
+
+            if prices:
+                avg_price = round(sum(prices) / len(prices))
+                city_entry["average_price"] = avg_price
+                city_entry["min_price"] = min(prices)
+                city_entry["max_price"] = max(prices)
+            else:
+                city_entry["average_price"] = None
+                city_entry["min_price"] = None
+                city_entry["max_price"] = None
+
+        known_cities = {city for city in unique_cities if city and city != "Unknown"}
+
+        summary = {
+            "unique_shop_count": len(unique_shops),
+            "unique_city_count": len(known_cities),
+            "warranty_shop_count": len(warranty_shops),
+            "city_stats": city_stats,
+        }
+
+        return member_rows, summary
 
     def _build_prompt(
         self, records: List[Dict[str, Any]], query: str
     ) -> str:
-        products_json = json.dumps(records, ensure_ascii=False, indent=2)
+        product_sections: List[str] = []
 
-        return f"""You are a Persian assistant that compares exactly two products based on the provided structured data.
-Each product includes its id, names, and extra_features dictionary. Extra feature values can be strings, numbers, lists or booleans.
-Use only the supplied data. Never invent attributes.
+        for record in records:
+            extra_features = record.get("extra_features", {})
+            extra_lines = [
+                f"- {key}: {value}"
+                for key, value in extra_features.items()
+                if value not in (None, "")
+            ]
+            if not extra_lines:
+                extra_lines = ["- اطلاعات تکمیلی ثبت نشده است"]
 
-Products:
-{products_json}
+            summary = record.get("summary", {}) or {}
+            city_stats = summary.get("city_stats", {}) if isinstance(summary, dict) else {}
+            city_lines: List[str] = []
+            for city_name, city_info in city_stats.items():
+                avg_price = city_info.get("average_price")
+                avg_text = str(avg_price) if avg_price is not None else "N/A"
+                min_price = city_info.get("min_price")
+                max_price = city_info.get("max_price")
+                min_text = str(min_price) if min_price is not None else "N/A"
+                max_text = str(max_price) if max_price is not None else "N/A"
+                city_lines.append(
+                    "- {city}: shops {shops}, members {members}, warranty_shops {warranty}, avg_price {avg_price}, min_price {min_price}, max_price {max_price}".format(
+                        city=city_name,
+                        shops=city_info.get("shop_count", 0),
+                        members=city_info.get("member_count", 0),
+                        warranty=city_info.get("warranty_shop_count", 0),
+                        avg_price=avg_text,
+                        min_price=min_text,
+                        max_price=max_text,
+                    )
+                )
+            if not city_lines:
+                city_lines = ["- هیچ اطلاعات شهری ثبت نشده است"]
+
+            member_rows = record.get("member_rows", [])
+            member_lines: List[str] = []
+            for member in member_rows[:20]:
+                member_lines.append(
+                    "- shop {shop} (city {city}, warranty {warranty}, score {score}): price {price}".format(
+                        shop=member.get("shop_id", "Unknown"),
+                        city=member.get("city_name", "Unknown"),
+                        warranty="yes" if member.get("has_warranty") else "no",
+                        score=member.get("shop_score", "N/A"),
+                        price=member.get("price", "N/A"),
+                    )
+                )
+            if len(member_rows) > 20:
+                member_lines.append(
+                    f"- ... و {len(member_rows) - 20} مورد دیگر"
+                )
+            if not member_lines:
+                member_lines = ["- هیچ عرضه‌کننده‌ای ثبت نشده است"]
+
+            product_sections.append(
+                """Product ID: {product_id}
+Persian name: {persian_name}
+English name: {english_name}
+Unique shops: {unique_shops}
+Unique cities: {unique_cities}
+Warranty shops: {warranty_shops}
+
+Extra features:
+{extra_section}
+
+Seller entries:
+{members_section}
+
+City availability summary:
+{city_section}
+""".format(
+                    product_id=record.get("product_id", ""),
+                    persian_name=record.get("persian_name", ""),
+                    english_name=record.get("english_name", ""),
+                    unique_shops=summary.get("unique_shop_count", 0),
+                    unique_cities=summary.get("unique_city_count", 0),
+                    warranty_shops=summary.get("warranty_shop_count", 0),
+                    extra_section="\n".join(extra_lines),
+                    members_section="\n".join(member_lines),
+                    city_section="\n".join(city_lines),
+                )
+            )
+
+        products_block = "\n\n".join(product_sections)
+
+        return f"""You are a Persian assistant that compares two products using the structured data provided.
+Use only these facts. Justify your conclusion with explicit numbers (shop counts, city coverage, prices, warranties).
+
+Data:
+{products_block}
 
 User question:
 {query}
 
 Instructions:
-1. Focus on the aspects the user mentions (material, availability, price, etc.).
-2. Quote definitive facts from extra_features when explaining. If a value is a list, join entries with "،".
-3. Always pick exactly one product_id from the provided list as best_product_id when enough information exists. If the data is insufficient for a justified choice, set best_product_id to null and explain the limitation.
-4. Answer in fluent Persian with English digits where needed. Provide a concise reason that directly references the relevant feature values.
-5. Return output strictly as compact JSON with keys "message" (string) and "best_product_id" (string or null). Do not add extra text.
+1. Focus on the user's criteria (shop availability, city coverage, price in specific cities, warranties, feature differences).
+2. When prices are involved, cite the exact numbers (English digits). For city-specific comparisons, rely on the city summary or the listed seller entries filtered to that city.
+3. If the data is insufficient to pick a winner, set best_product_id to null and explain why.
+4. Answer in concise Persian, referencing the decisive facts. Do not invent data. Keep digits in English.
+5. Output strict JSON: {{"message": "...", "best_product_id": "..." or null}}.
 """
 
 
