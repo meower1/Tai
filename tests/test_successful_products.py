@@ -1,12 +1,26 @@
 """
 Test cases for products that currently succeed (score 1.0).
 These tests must continue to pass after search logic modifications.
+
+Configuration:
+- Set USE_API_CLIENT=true environment variable to test via HTTP API instead of direct function calls
+- This allows using Test Explorer UI while testing the Docker container
 """
 
 import pytest
 import re
+import os
 from typing import Dict, Any, List, Optional
-from app.services.chat_logic import build_chat_response
+
+# Choose between direct function calls or HTTP API calls based on environment variable
+USE_API_CLIENT = os.getenv("USE_API_CLIENT", "false").lower() in ("true", "1", "yes", "on")
+
+if USE_API_CLIENT:
+    from tests.api_client import build_chat_response_via_api as build_chat_response
+    print("🌐 Using HTTP API client for tests (Docker container must be running)")
+else:
+    from app.services.chat_logic import build_chat_response
+    print("🔧 Using direct function calls for tests")
 
 
 class TestSuccessfulProducts:
@@ -334,6 +348,48 @@ class TestSuccessfulProducts:
         result = build_chat_response("test_chat", messages)
 
         assert result["message"] == "0"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_kitchen_carpet_velvet_code_04(self):
+        """Test ID: t140 - Kitchen velvet carpet with brake code 04"""
+        request_text = "من دنبال فرشینه مخمل با ترمزگیر و عرض ۱ متر، طرح آشپزخانه با کد ۰۴ هستم."
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] is None
+        assert result["base_random_keys"] == ["uqhxmu"]
+        assert result["member_random_keys"] is None
+
+    def test_tesla_coffee_table_material(self):
+        """Test ID: t347 - Tesla coffee table material inquiry"""
+        request_text = "آیا می‌توانید بگویید جنس میز جلومبلی مدل تسلا از چه موادی ساخته شده است؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        # Accept responses that mention MDF material (case-insensitive)
+        assert result["message"] is not None
+        assert re.search(r"(?i)mdf", result["message"])
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_stone_marquetry_painting_warranty_count(self):
+        """Test ID: t999 - Stone marquetry painting warranty shop count"""
+        request_text = "در محصول تابلو معرق سنگ طبیعی سایز ۱.۶ متر طرح ۹، چند عضو آن را با گارانتی عرضه می‌کنند؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "0"
+        assert result["base_random_keys"] is None
+        assert result["member_random_keys"] is None
+
+    def test_tile_painting_puzzle_min_price(self):
+        """Test ID: t998 - Tile painting puzzle minimum price"""
+        request_text = "حداقل قیمت در این پایه برای تابلو کاشی طرح دیوارکوب پازلی مجموعه 2 عددی چقدر است؟"
+        messages = [{"type": "text", "content": request_text}]
+        result = build_chat_response("test_chat", messages)
+
+        assert result["message"] == "1941939"
         assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 
