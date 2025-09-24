@@ -120,16 +120,16 @@ class ProductComparisonAgent:
         )
 
         shop_ids = [
-            member.get("shop_id")
+            str(member.get("shop_id"))
             for member in members_data
-            if member.get("shop_id")
+            if member.get("shop_id") is not None
         ]
         shops_lookup = (
             self.feature_agent.get_shops_lookup(shop_ids) if shop_ids else {}
         )
 
         city_ids = [
-            shops_lookup[shop_id].get("city_id")
+            str(shops_lookup[shop_id].get("city_id"))
             for shop_id in shops_lookup
             if shops_lookup[shop_id].get("city_id") is not None
         ]
@@ -173,7 +173,7 @@ class ProductComparisonAgent:
         self,
         members_data: List[Dict[str, Any]],
         shops_lookup: Dict[str, Dict[str, Any]],
-        cities_lookup: Dict[Any, Dict[str, Any]],
+        cities_lookup: Dict[str, Dict[str, Any]],
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         member_rows: List[Dict[str, Any]] = []
         unique_shops: set[str] = set()
@@ -183,22 +183,24 @@ class ProductComparisonAgent:
         city_stats: Dict[str, Dict[str, Any]] = {}
 
         for member in members_data:
-            shop_id = member.get("shop_id")
+            raw_shop_id = member.get("shop_id")
+            shop_key = str(raw_shop_id) if raw_shop_id is not None else None
             price = member.get("price")
-            shop_info = shops_lookup.get(shop_id, {})
+            shop_info = shops_lookup.get(shop_key, {}) if shop_key else {}
             city_id = shop_info.get("city_id")
-            city_info = cities_lookup.get(city_id, {}) if city_id is not None else {}
+            city_key = str(city_id) if city_id is not None else None
+            city_info = cities_lookup.get(city_key, {}) if city_key else {}
             city_name = city_info.get("name") or "Unknown"
             has_warranty = bool(shop_info.get("has_warranty", False))
             shop_score = shop_info.get("score")
 
             normalized_price = self._normalize_price(price)
 
-            if shop_id:
-                unique_shops.add(shop_id)
+            if shop_key:
+                unique_shops.add(shop_key)
             unique_cities.add(city_name)
-            if has_warranty and shop_id:
-                warranty_shops.add(shop_id)
+            if has_warranty and shop_key:
+                warranty_shops.add(shop_key)
 
             city_entry = city_stats.setdefault(
                 city_name,
@@ -211,17 +213,17 @@ class ProductComparisonAgent:
             )
 
             city_entry["member_count"] += 1
-            if shop_id:
-                city_entry["_shop_ids"].add(shop_id)
+            if shop_key:
+                city_entry["_shop_ids"].add(shop_key)
                 if has_warranty:
-                    city_entry["_warranty_shop_ids"].add(shop_id)
+                    city_entry["_warranty_shop_ids"].add(shop_key)
             if normalized_price is not None:
                 city_entry["_prices"].append(normalized_price)
 
             member_rows.append(
                 {
                     "random_key": member.get("random_key"),
-                    "shop_id": shop_id,
+                    "shop_id": shop_key,
                     "price": normalized_price if normalized_price is not None else price,
                     "has_warranty": has_warranty,
                     "shop_score": shop_score,

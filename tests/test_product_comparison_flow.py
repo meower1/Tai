@@ -112,18 +112,24 @@ class DummyFeatureAgent:
         return [self.members[key] for key in member_keys if key in self.members]
 
     def get_shops_lookup(self, shop_ids: list[str]) -> Dict[str, Dict[str, Any]]:
-        return {
-            shop_id: self.shops[shop_id]
-            for shop_id in shop_ids
-            if shop_id in self.shops
-        }
+        lookup: Dict[str, Dict[str, Any]] = {}
+        for shop_id in shop_ids:
+            if shop_id in self.shops:
+                lookup[str(shop_id)] = self.shops[shop_id]
+            elif shop_id.isdigit() and int(shop_id) in self.shops:
+                lookup[shop_id] = self.shops[int(shop_id)]
+        return lookup
 
-    def get_cities_lookup(self, city_ids: list[Any]) -> Dict[Any, Dict[str, Any]]:
-        return {
-            city_id: self.cities[city_id]
-            for city_id in city_ids
-            if city_id in self.cities
-        }
+    def get_cities_lookup(self, city_ids: list[Any]) -> Dict[str, Dict[str, Any]]:
+        lookup: Dict[str, Dict[str, Any]] = {}
+        for city_id in city_ids:
+            if city_id in self.cities:
+                lookup[str(city_id)] = self.cities[city_id]
+            elif isinstance(city_id, str) and city_id.isdigit():
+                numeric_id = int(city_id)
+                if numeric_id in self.cities:
+                    lookup[city_id] = self.cities[numeric_id]
+        return lookup
 
 
 class DummyCompletion:

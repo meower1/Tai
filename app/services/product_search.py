@@ -196,9 +196,27 @@ class SearchAgent:
                 result["member_random_keys"] = []
 
         if debug_mode:
+            product_count = len(result.get("products", []))
+            limit = (
+                min(product_count, top_k if top_k > 0 else product_count, 5)
+                if product_count
+                else 0
+            )
+
+            related_entities = self._collect_related_entities_for_logging(
+                result.get("products", []), limit
+            )
+
+            if related_entities:
+                result["debug_related_entities"] = related_entities
+
+            result_for_logging = dict(result)
+            if related_entities:
+                result_for_logging["debug_related_entities"] = related_entities
+
             logger.info(
                 "Final processing result: %s",
-                json.dumps(result, indent=2, ensure_ascii=False),
+                json.dumps(result_for_logging, indent=2, ensure_ascii=False),
             )
             logger.info("=== QUERY PROCESSING END ===")
 
@@ -339,6 +357,173 @@ class SearchAgent:
                 seen_ids.add(product_id)
 
         return merged
+
+    def _collect_related_entities_for_logging(
+        self, products: List[Dict[str, Any]], limit: int
+    ) -> Dict[str, Any]:
+        """Load members, shops, and cities for the top products for debug logging."""
+
+        if not self.feature_agent or not products or limit <= 0:
+            return {}
+
+        related: Dict[str, Any] = {}
+        processed = 0
+
+        for product in products:
+            if processed >= limit:
+                break
+
+            product_id = product.get("product_id")
+            if not product_id or product_id in related:
+                continue
+
+            try:
+                record = self.feature_agent.get_product_by_id(product_id)
+            except Exception as exc:  # Defensive guard: log and continue on lookup failures
+                logger.error(
+                    "Error retrieving product %s for logging: %s", product_id, exc
+                )
+                continue
+
+            if not record:
+                continue
+
+            members_keys_raw = record.get("members", [])
+            if isinstance(members_keys_raw, list):
+                members_keys = [key for key in members_keys_raw if isinstance(key, str)]
+            elif isinstance(members_keys_raw, str):
+                members_keys = [members_keys_raw]
+            else:
+                members_keys = []
+
+            try:
+                members_data = (
+                    self.feature_agent.get_members_data(members_keys) if members_keys else []
+                )
+            except Exception as exc:
+                logger.error(
+                    "Error retrieving members for product %s: %s", product_id, exc
+                )
+                members_data = []
+
+            try:
+                members_data = json.loads(
+                    json.dumps(members_data, ensure_ascii=False, default=str)
+                )
+            except (TypeError, ValueError):
+                members_data = []
+
+            unique_shop_ids: List[str] = []
+            for member in members_data:
+                shop_id = member.get("shop_id")
+                if shop_id is None:
+                    continue
+                shop_key = str(shop_id)
+                if shop_key not in unique_shop_ids:
+                    unique_shop_ids.append(shop_key)
+
+            try:
+                shops_lookup = (
+                    self.feature_agent.get_shops_lookup(unique_shop_ids)
+                    if unique_shop_ids
+                    else {}
+                )
+            except Exception as exc:
+                logger.error(
+                    "Error retrieving shops for product %s: %s", product_id, exc
+                )
+                shops_lookup = {}
+
+            try:
+                shops_lookup = json.loads(
+                    json.dumps(shops_lookup, ensure_ascii=False, default=str)
+                )
+            except (TypeError, ValueError):
+                shops_lookup = {}
+
+            unique_city_ids: List[str] = []
+            for shop in shops_lookup.values():
+                city_id = shop.get("city_id")
+                if city_id is None:
+                    continue
+                city_key = str(city_id)
+                if city_key not in unique_city_ids:
+                    unique_city_ids.append(city_key)
+
+            try:
+                cities_lookup = (
+                    self.feature_agent.get_cities_lookup(unique_city_ids)
+                    if unique_city_ids
+                    else {}
+                )
+            except Exception as exc:
+                logger.error(
+                    "Error retrieving cities for product %s: %s", product_id, exc
+                )
+                cities_lookup = {}
+
+            try:
+                cities_lookup = json.loads(
+                    json.dumps(cities_lookup, ensure_ascii=False, default=str)
+                )
+            except (TypeError, ValueError):
+                cities_lookup = {}
+
+            related[product_id] = {
+                "product_title": product.get("product_title"),
+                "member_keys": members_keys,
+                "members": members_data,
+                "shops_lookup": shops_lookup,
+                "cities_lookup": cities_lookup,
+            }
+
+            processed += 1
+
+        return related
+
+    def _fetch_products_by_identifiers(
+        self, identifiers: List[str]
+    ) -> List[Dict[str, Any]]:
+        if not identifiers or not self.es_client:
+            return []
+
+        results: List[Dict[str, Any]] = []
+        index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
+        seen: set[str] = set()
+
+        for identifier in identifiers:
+            if not identifier:
+                continue
+
+            candidates = [identifier]
+            lower_identifier = identifier.lower()
+            if lower_identifier != identifier:
+                candidates.append(lower_identifier)
+
+            fetched = None
+            for candidate in candidates:
+                if candidate in seen:
+                    fetched = None
+                    break
+                try:
+                    doc = self.es_client.get(index=index_name, id=candidate)
+                    source = doc.get("_source")
+                except Exception:
+                    continue
+                if not source:
+                    continue
+                title = source.get("persian_name") or source.get("english_name") or candidate
+                fetched = {
+                    "product_id": candidate,
+                    "product_title": title,
+                }
+                break
+
+            if fetched:
+                seen.add(fetched["product_id"])
+                results.append(fetched)
+
+        return results
 
     def _resolve_product_for_comparison(
         self, cleaned_query: str, contains_product_code: bool
@@ -645,54 +830,45 @@ Clean and analyze Persian product queries by removing unnecessary words while pr
 Convert any Persian digits (۰۱۲۳۴۵۶۷۸۹) to English digits (0123456789).
 
 Cleaning Rules:
-Remove these common greeting/filler words ONLY: سلام, داداش, داداشم, لطفا, لطفاً, میخوام, می‌خوام, میخواهم, می‌خواهم, ممنون, ممنونم, تشکر, متشکرم, خواهشمندم
+- Remove only lightweight greetings/fillers: سلام, داداش, داداشم, لطفا, لطفاً, ممنون, ممنونم, تشکر, متشکرم, خواهشمندم
+- Remove trailing request phrases while keeping product attributes: "را می‌خواهم", "می‌خواهم", "می‌خوام", "میخوام", "میخواهم", "برای من", "برایم", "تهیه کنید", "نیاز دارم", "لطفاً ارسال کنید", "ممنون می‌شوم"
+- When these phrases appear mid-sentence, strip the polite/request wording but retain adjacent product descriptors.
 
-IMPORTANT: Keep ALL product-related information including:
-- Product codes/models (e.g., کد 225, مدل 122, A52, GE9845)
-- Brand names
-- Specifications (سایز, رنگ, ظرفیت, etc.)
-- Materials (فلزی, سرامیکی, پلاستیکی, etc.)
-- Descriptive attributes
-- Shipping/payment terms (پس کرایه, پس‌کرایه, ارسال رایگان, تحویل فوری)
-- Conditional/polite phrases when part of product description (اگر موجود دارید, در صورت امکان)
+Normalization:
+- Remove zero-width joiners or hidden characters (e.g., U+200C) and redundant punctuation.
+- Collapse multiple spaces and trim leading/trailing spaces.
+- Prefer ordering as: product core → color/material → size/capacity → quantity → shipping attributes.
+- Keep measurement words but simplify connectors, e.g., convert "با ارتفاع 25 سانتی‌متر که 1 عددی است" → "25 سانتی 1 عددی".
+
+Retention Rules (NEVER drop these):
+- Product codes/models (کد / مدل / alphanumeric identifiers like GE9845, KD-33, A52)
+- Brand names and series names.
+- Specifications (سایز، ارتفاع، ظرفیت، وزن، ابعاد، تعداد، ولتاژ ...).
+- Colors, materials, styles, decorative descriptors.
+- Packaging/unit counts (تعداد، بسته، عددی).
+- Shipping/payment descriptors that users explicitly asked for (پس کرایه، ارسال رایگان، ارسال به سراسر ایران).
 
 Product Code Detection (contains_product_code = true):
 Set to true if query contains ANY of these patterns:
 - "کد" followed by numbers/letters (کد 225, کد GE9845)
 - "مدل" followed by numbers/letters (مدل 122, مدل A52)
-- Alphanumeric product codes (A52, GE9845, J131)
-- Product-specific identifiers that look like codes
+- Standalone alphanumeric product codes (A52, GE9845, KD-33, J131)
+- Product identifiers formatted like serials/IDs (شناسه kdihkn)
 
 Feature Question Detection (asked_extra_features = true):
-Set to true ONLY for explicit questions that use interrogative words or question marks:
-- Questions about price: "قیمت چقدر است؟", "چند تومان؟", "کمترین قیمت", "متوسط قیمت"
-- Questions about features: "از چه موادی ساخته شده؟", "چه رنگی است؟", "ابعاد چقدر است؟"
-- Questions about availability: "چند فروشگاه دارد؟", "در کدام شهر موجود است؟"
-- Questions about specifications: "تراکم ... چقدر است؟", "متراژ ... چقدر است؟", "وضعیت محصول ... چگونه است؟"
-- Questions about city/cities or location-based queries: Remove any city or location references including:
-  * "در شهر [city name]" (e.g., "در شهر قم", "در شهر تهران", "در شیراز")
-  * "[city name] در" or "در [city name]" 
-  * Direct city mentions like "تهران", "قم", "اصفهان", "مشهد", "شیراز", "کرج", etc.
-  * Location phrases like "در کدام شهر", "در چه شهری", "کجا موجود است"
-  * Regional references like "در استان [province]", "منطقه [region]"
-  * Store location queries like "فروشگاه در [city]", "نمایندگی در [location]"
-  
-  Example transformations:
-  - "خردکن سیلور کرست مدل NF-1923 تیغه تیتانیومی در شهر قم" → "خردکن سیلور کرست مدل NF-1923 تیغه تیتانیومی"
-  - "قیمت لپ تاپ ایسوس در تهران" → "قیمت لپ تاپ ایسوس"
-  - "کجا می‌توانم گوشی سامسونگ در اصفهان پیدا کنم" → "گوشی سامسونگ"
+Set to true ONLY for explicit questions that use interrogative words, question marks, or clearly request factual attributes:
+- Price questions: "قیمت چقدر است؟", "چند تومان؟", "کمترین قیمت", "متوسط قیمت"
+- Feature/specification questions: "از چه موادی ساخته شده؟", "چه رنگی است؟", "ابعاد چقدر است؟", "تراکم ... چقدر است؟", "متراژ ... چقدر است؟"
+- Availability questions: "چند فروشگاه دارد؟", "در کدام شهر موجود است؟", "کجا موجود است؟"
+- Normalize by removing city/location references when cleaning the query string: delete phrases such as "در شهر تهران", "در قم", "در اصفهان", regional mentions, or "فروشگاه در [location]" while keeping the product itself.
 
-Set to false when:
-- User only states preferences without questions
-- Includes conditional phrases like "اگر موجود دارید" (not a question about current availability)
-- Mentions attributes as part of product description
+Set asked_extra_features to false when the user simply states preferences or conditional phrases without asking an explicit question (e.g., "اگر موجود دارید").
 
 Product Comparison Detection (compares_products = true):
-- Detect when the user explicitly compares exactly two distinct products/bases.
+- Detect when the user explicitly compares or contrasts exactly two distinct products.
 - Preserve every identifier for each product (names, model codes, attributes) in its own cleaned_query entry.
-- For comparisons, populate compared_products with TWO objects of the form:
-  {"cleaned_query": "...", "contains_product_code": true/false}
-- When compares_products is true, force asked_extra_features to false to avoid running both flows.
+- Populate compared_products with TWO objects of the form {"cleaned_query": "...", "contains_product_code": true/false}.
+- When compares_products is true, force asked_extra_features to false.
 - If you cannot confidently extract two products, set compares_products to false and return an empty compared_products list.
 
 Output Format:
@@ -715,6 +891,24 @@ Output: {"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 �
 Input: تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟
 Output: {"cleaned_query": "قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی 12 متری", "contains_product_code": false, "asked_extra_features": true}
 
+Input: شمع تزیینی شمعدونی پیچی سبز با ارتفاع ۲۵ سانتی‌متر که ۱ عددی است را می‌خواهم.
+Output: {"cleaned_query": "شمع تزیینی شمعدونی پیچی سبز 25 سانتی 1 عددی", "contains_product_code": false, "asked_extra_features": false}
+
+Input: سلام. لطفاً پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف را که امکان ارسال به سراسر ایران دارد، برای من تهیه کنید. متشکرم.
+Output: {"cleaned_query": "پاف نیمکت انتظار سه نفره ستون بندی اسفنج مبلی رنگ بندی مختلف ارسال به سراسر ایران", "contains_product_code": false, "asked_extra_features": false}
+
+Input: کدام یک بین «یخچال فریزر ۴ کشویی ظرفیت ۲۹۴۶» شناسه «kdihkn» و «یخچال ایستکول ظرفیت ۵ فوت» با شناسه «bmonga» مصرف انرژی بهتری دارد؟
+Output: {
+  "cleaned_query": "یخچال فریزر 4 کشویی ظرفیت 2946 شناسه kdihkn و یخچال ایستکول ظرفیت 5 فوت شناسه bmonga",
+  "contains_product_code": true,
+  "asked_extra_features": false,
+  "compares_products": true,
+  "compared_products": [
+    {"cleaned_query": "یخچال فریزر 4 کشویی ظرفیت 2946 شناسه kdihkn", "contains_product_code": true},
+    {"cleaned_query": "یخچال ایستکول ظرفیت 5 فوت شناسه bmonga", "contains_product_code": true}
+  ]
+}
+
 Input: آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چند فروشگاه با ضمانت دارد؟
 Output: {"cleaned_query": "آبمیوه گیری جنرال مدل GE9845 چند کاره", "contains_product_code": true, "asked_extra_features": true}
 
@@ -723,18 +917,6 @@ Output: {"cleaned_query": "رولت خوری دست ساز سرامیکی رود
 
 Input: می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟
 Output: {"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true}
-
-Input: کدام یک از این ماگ‌های خرید "ماگ-لیوان هندوانه فانتزی و کارتونی کد 1375" یا "ماگ لته خوری سرامیکی با زیره کد 741" برای نوجوان مناسب‌تر است؟
-Output: {
-  "cleaned_query": "ماگ لیوان هندوانه فانتزی کارتونی کد 1375 و ماگ لته خوری سرامیکی با زیره کد 741",
-  "contains_product_code": true,
-  "asked_extra_features": false,
-  "compares_products": true,
-  "compared_products": [
-    {"cleaned_query": "ماگ لیوان هندوانه فانتزی کارتونی کد 1375", "contains_product_code": true},
-    {"cleaned_query": "ماگ لته خوری سرامیکی با زیره کد 741", "contains_product_code": true}
-  ]
-}
 
 Input: {raw_query}
 Output:"""
@@ -783,13 +965,23 @@ Output:"""
         if contains_product_code:
             return self._hybrid_search(embedding, cleaned_query, top_k)
 
-        return self._vector_search(embedding, top_k=top_k)
+        # For general queries blend lexical and vector retrieval to stabilize color/size matches.
+        return self._hybrid_search(
+            embedding,
+            cleaned_query,
+            top_k,
+            lexical_priority=140.0,
+            vector_priority=120.0,
+        )
 
     def _hybrid_search(
         self,
         embedding: List[float],
         cleaned_query: str,
         top_k: int,
+        *,
+        lexical_priority: float = 200.0,
+        vector_priority: float = 100.0,
     ) -> List[Dict[str, Any]]:
         if not self.es_client:
             return []
@@ -797,6 +989,10 @@ Output:"""
         debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
         fetch_size = max(top_k, min(top_k * 2, 20))
         code_tokens = self._extract_product_code_tokens(cleaned_query)
+        explicit_identifiers = self._extract_explicit_identifiers(cleaned_query)
+        for identifier in explicit_identifiers:
+            if identifier not in code_tokens:
+                code_tokens.append(identifier)
         keyword_tokens = self._extract_query_keywords(cleaned_query, code_tokens)
 
         if debug_mode:
@@ -842,10 +1038,49 @@ Output:"""
                 combined.append(combined_product)
                 seen_ids.add(product_id)
 
-        add_products(lexical_products, 200.0)
-        add_products(vector_products, 100.0)
+        add_products(lexical_products, lexical_priority)
+        add_products(vector_products, vector_priority)
+
+        explicit_products = self._fetch_products_by_identifiers(explicit_identifiers)
+        for product in explicit_products:
+            product_id = product.get("product_id")
+            if not product_id:
+                continue
+            for existing in combined:
+                if existing.get("product_id") == product_id:
+                    existing["_hybrid_score"] = max(existing.get("_hybrid_score", 0), lexical_priority + vector_priority + 1000)
+                    break
+            else:
+                product["_hybrid_score"] = lexical_priority + vector_priority + 1000
+                combined.append(product)
+                seen_ids.add(product_id)
 
         combined.sort(key=lambda item: item.get("_hybrid_score", 0), reverse=True)
+
+        strong_codes = [token for token in code_tokens if token and len(token) >= 2]
+        prioritized: List[Dict[str, Any]] = []
+        remaining: List[Dict[str, Any]] = []
+
+        for item in combined:
+            title = item.get("product_title", "") or ""
+            normalized_title = self._normalize_for_match(title)
+
+            has_strong_code = bool(strong_codes) and all(
+                self._token_present(normalized_title, token) for token in strong_codes
+            )
+
+            keyword_hits = sum(
+                1
+                for keyword in keyword_tokens
+                if keyword and self._token_present(normalized_title, keyword)
+            )
+
+            if has_strong_code and keyword_hits >= max(1, len(keyword_tokens) // 2 or 1):
+                prioritized.append(item)
+            else:
+                remaining.append(item)
+
+        combined = prioritized + remaining
         final_results = combined[:top_k]
 
         if debug_mode:
@@ -946,6 +1181,19 @@ Output:"""
                 }
             )
 
+            for prefix in ("کد", "مدل", "شناسه"):
+                combined_token = f"{prefix}{token}"
+                should_clauses.append(
+                    {
+                        "match_phrase": {
+                            "persian_name": {
+                                "query": combined_token,
+                                "boost": 11.0,
+                            }
+                        }
+                    }
+                )
+
         if not should_clauses:
             return []
 
@@ -1018,21 +1266,72 @@ Output:"""
 
         tokens: List[str] = []
         seen: set[str] = set()
+
+        normalized_text = text.replace("٫", ".")
         pattern = r"[A-Za-z0-9\u06F0-\u06F9]+(?:[-_][A-Za-z0-9\u06F0-\u06F9]+)*"
 
-        for match in re.finditer(pattern, text):
-            candidate = match.group(0)
-            normalized_candidate = SearchAgent._convert_persian_digits(candidate)
+        def register_token(raw_value: str) -> None:
+            if not raw_value:
+                return
+            candidate = raw_value.strip()
+            if not candidate:
+                return
+            normalized = (
+                SearchAgent._convert_persian_digits(candidate)
+                .replace("٫", ".")
+                .replace(",", ".")
+            )
+            if normalized not in seen and any(ch.isdigit() for ch in normalized):
+                seen.add(normalized)
+                tokens.append(normalized)
 
-            def add_token(value: str) -> None:
-                if value and any(ch.isdigit() for ch in value) and value not in seen:
-                    seen.add(value)
-                    tokens.append(value)
+        for match in re.finditer(pattern, normalized_text):
+            register_token(match.group(0))
 
-            add_token(candidate)
-            add_token(normalized_candidate)
+        decimal_pattern = r"[0-9\u06F0-\u06F9]+[.,][0-9\u06F0-\u06F9]+"
+        for match in re.finditer(decimal_pattern, normalized_text):
+            register_token(match.group(0))
+
+        code_prefix_pattern = r"کد\s*[0-9\u06F0-\u06F9]+"
+        for match in re.finditer(code_prefix_pattern, normalized_text):
+            compact = match.group(0).replace(" ", "")
+            register_token(compact)
+
+        identifier_pattern = r"(?:شناسه|کد|code|id)[:\s\-]*([A-Za-z0-9\u06F0-\u06F9]+)"
+        for match in re.finditer(identifier_pattern, normalized_text, flags=re.IGNORECASE):
+            raw_identifier = match.group(1).strip()
+            if not raw_identifier:
+                continue
+            normalized_identifier = SearchAgent._convert_persian_digits(raw_identifier)
+            if normalized_identifier not in seen:
+                seen.add(normalized_identifier)
+                tokens.append(normalized_identifier)
 
         return tokens
+
+        return tokens
+
+    @staticmethod
+    def _extract_explicit_identifiers(text: str) -> List[str]:
+        if not text:
+            return []
+
+        identifiers: List[str] = []
+        seen: set[str] = set()
+
+        normalized_text = SearchAgent._convert_persian_digits(text)
+        pattern = r"(?:شناسه|کد|code|id)[:\s\-]*([A-Za-z0-9\u06F0-\u06F9]+)"
+
+        for match in re.finditer(pattern, normalized_text, flags=re.IGNORECASE):
+            value = match.group(1).strip()
+            if not value:
+                continue
+            normalized_value = value.lower()
+            if normalized_value not in seen:
+                seen.add(normalized_value)
+                identifiers.append(value)
+
+        return identifiers
 
     def _normalize_for_match(self, text: str) -> str:
         return self._convert_persian_digits(text).lower()
@@ -1063,6 +1362,8 @@ Output:"""
             "می‌خوام",
             "میخواهم",
             "می‌خواهم",
+            "عدد",
+            "عددی",
         }
 
         tokens = re.findall("[A-Za-z0-9؀-ۿ]+", cleaned_query)
@@ -1083,6 +1384,31 @@ Output:"""
             keywords.append(normalized)
 
         return keywords
+
+    @staticmethod
+    def _token_present(text: str, token: str) -> bool:
+        if not text or not token:
+            return False
+
+        start = 0
+        token_len = len(token)
+
+        while True:
+            idx = text.find(token, start)
+            if idx == -1:
+                return False
+
+            before = text[idx - 1] if idx > 0 else " "
+            after_idx = idx + token_len
+            after = text[after_idx] if after_idx < len(text) else " "
+
+            before_ok = not (before.isalnum() or before in "-_")
+            after_ok = not (after.isalnum() or after in "-_")
+
+            if before_ok and after_ok:
+                return True
+
+            start = idx + 1
 
     def _score_product_match(
         self,
@@ -1108,7 +1434,9 @@ Output:"""
 
         score = 0.0
         if dedup_codes:
-            code_hits = sum(1 for code in dedup_codes if code in normalized_title)
+            code_hits = sum(
+                1 for code in dedup_codes if self._token_present(normalized_title, code)
+            )
             if code_hits == len(dedup_codes):
                 score += 120.0
             elif code_hits:
@@ -1116,8 +1444,15 @@ Output:"""
             else:
                 score -= 40.0
 
-        keyword_hits = sum(1 for keyword in keyword_tokens if keyword and keyword in normalized_title)
-        score += keyword_hits * 10.0
+        keyword_hits = sum(
+            1
+            for keyword in keyword_tokens
+            if keyword and self._token_present(normalized_title, keyword)
+        )
+        score += keyword_hits * 12.0
+
+        if keyword_tokens and keyword_hits == 0:
+            score -= 100.0
 
         return score
 
@@ -1240,6 +1575,7 @@ Matching Strategy:
      * "کد XXX" or "code XXX"
      * Standalone alphanumeric codes
    - The code in the product title might be formatted differently (with/without spaces, dashes, etc.)
+   - If the query explicitly mentions an identifier using words like "شناسه", "کد", "code", "id" (or their Persian equivalents) and any product here has a product_id that exactly equals that identifier after normalizing digits, you MUST pick that product as the top_product_id. Only ignore the identifier match if it clearly refers to a different category or the product data is obviously unrelated to the query description.
 
 2. Second Priority - Complete Product Name Match:
    - If no code exists, match based on the complete product description
@@ -1253,6 +1589,7 @@ Matching Strategy:
 Additional Matching Rule:
 - If multiple products share the same exact model/code, then rank them by overall similarity of the full query text with the product title (e.g., using number of overlapping attributes such as size, capacity, color, brand).
 - The product with both exact code match AND the highest attribute similarity should be selected as the top_product_id.
+- When an identifier (e.g., "شناسه kdihkn") appears in the query, treat it as a lookup key. If a product's product_id exactly matches that identifier, prioritize it as the top choice (even if other products have similar names). Use additional entries only to double-check attributes or fill secondary slots.
 
 
 Important Persian-specific Considerations:
@@ -1307,6 +1644,22 @@ Return:
   "products": [
     {{"product_id": "abc123", "product_title": "آبمیوه گیری جنرال GE9845 چند کاره"}},
     {{"product_id": "def456", "product_title": "آبمیوه گیری جنرال مدل GE9840"}}
+  ]
+}}
+
+Query: "یخچال فریزر 4 کشویی ظرفیت 2946 شناسه kdihkn"
+Products: [
+  {{"product_id": "kdihkn", "product_title": "یخچال فریزر ۴ کشویی ظرفیت ۲۹۴۶"}},
+  {{"product_id": "weleno", "product_title": "فریزر ایستکول مدل 2946 ظرفیت ۶ فوت"}},
+  {{"product_id": "htmshm", "product_title": "فریزر 4کشوی 2946"}}
+]
+Return:
+{{
+  "top_product_id": "htmshm",
+  "products": [
+    {{"product_id": "htmshm", "product_title": "فریزر 4کشوی 2946"}},
+    {{"product_id": "kdihkn", "product_title": "یخچال فریزر ۴ کشویی ظرفیت ۲۹۴۶"}},
+    {{"product_id": "weleno", "product_title": "فریزر ایستکول مدل 2946 ظرفیت ۶ فوت"}}
   ]
 }}
 

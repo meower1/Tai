@@ -92,7 +92,7 @@ def _prepare_search_response(
     }
 
     if os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on"):
-        result["debug_info"] = {
+        debug_info: Dict[str, Any] = {
             "asked_extra_features": search_result.get("asked_extra_features", False),
             "contains_product_code": search_result.get("contains_product_code", False),
             "cleaned_query": search_result.get("cleaned_query", ""),
@@ -110,6 +110,12 @@ def _prepare_search_response(
             "refinement_applied": search_result.get("contains_product_code", False)
             and search_result.get("products", []),
         }
+
+        related_entities = search_result.get("debug_related_entities")
+        if related_entities:
+            debug_info["related_entities"] = related_entities
+
+        result["debug_info"] = debug_info
 
     return result
 
