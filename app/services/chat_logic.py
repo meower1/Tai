@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 
 from app.services.image_object_identifier import ImageObjectIdentifier
 from app.services.product_search import run_product_search
+from app.services.interactive_assistant import get_interactive_assistant
 
 MAX_RESULTS = 10
 
@@ -121,6 +122,8 @@ def _prepare_search_response(
 
 
 def parse_command_from_message(
+    chat_id: str,
+    messages: List[Dict[str, Any]],
     message: Optional[str],
 ) -> Dict[str, Optional[List[str]]]:
     if message is None:
@@ -164,6 +167,14 @@ def parse_command_from_message(
             "base_random_keys": None,
             "member_random_keys": [key][:MAX_RESULTS],
         }
+
+    interactive_agent = get_interactive_assistant()
+    if interactive_agent.is_ready():
+        try:
+            if interactive_agent.has_active_state(chat_id) or interactive_agent.needs_interactive_assistance(message):
+                return interactive_agent.handle_conversation_turn(chat_id, message, messages)
+        except Exception as exc:
+            logger.error("Interactive assistant flow failed: %s", exc)
 
     search_result = run_product_search(message, top_k=3)
     return _prepare_search_response(search_result)
@@ -215,5 +226,5 @@ def build_chat_response(chat_id: str, messages: List[Dict[str, Any]]) -> Dict[st
         return handle_image_flow(messages, image_content)
 
     last_text = extract_last_text_message(messages)
-    payload = parse_command_from_message(last_text)
+    payload = parse_command_from_message(chat_id, messages, last_text)
     return payload
