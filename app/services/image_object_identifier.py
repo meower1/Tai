@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from openai import OpenAI, OpenAIError
-from image_Product_Finder import UnifiedImageSearchPipeline
+from app.services.image_Product_Finder import UnifiedImageSearchPipeline, search_sync
 import asyncio
 
 class ImageObjectIdentifier:
@@ -227,7 +227,8 @@ class ImageObjectIdentifier:
             wants_product = intent_result.get("productRequest", False)
 
             if wants_product:
-                result = self.query_maker(image_source, user_query)
+                base64_image = self.get_base64_encoded_image(image_source)
+                result = search_sync(self.unified_search_pipeline, base64_image)
                 return result, "search_query"
 
             result = self.detect_main_object(image_source, user_query)

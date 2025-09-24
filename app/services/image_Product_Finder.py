@@ -266,26 +266,67 @@ class UnifiedImageSearchPipeline:
         return best_match
 
 
-# Usage example
-async def example_usage():
-    # Initialize the pipeline
+# Synchronous wrapper for use in non-async contexts
+def search_sync(pipeline, user_image_b64: str) -> str:
+    """
+    Synchronous wrapper that handles event loop properly
+    """
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        # No running loop, can use asyncio.run()
+        return asyncio.run(pipeline.search(user_image_b64))
+    else:
+        # Already in an event loop, need to use different approach
+        import concurrent.futures
+        import threading
+        
+        def run_in_thread():
+            new_loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(new_loop)
+            try:
+                return new_loop.run_until_complete(pipeline.search(user_image_b64))
+            finally:
+                new_loop.close()
+        
+        with concurrent.futures.ThreadPoolExecutor() as executor:
+            future = executor.submit(run_in_thread)
+            return future.result()
+
+# Usage example - Async context
+async def example_usage_async():
     pipeline = UnifiedImageSearchPipeline(
         dataset_file="datasets/base_products_HASH.parquet",
-        api_key="trb-5e5dbed606284c68df-d9cc-401b-8fb5-dabe83edbcf8",
-        base_url="https://turbo.torob.com/v1",  # Optional
+        api_key="your-api-key-here",
+        base_url="https://turbo.torob.com/v1",
         temperature=0.1,
         n_candidates=100,
         top_k_layer2=10
     )
     
-    # User query image as base64
-    user_image_b64 = "your example bas64"
+    user_image_b64 = "your-base64-image-string-here"
     
-    # Search for best match
+    # Use await when already in async context
     best_match_key = await pipeline.search(user_image_b64)
+    print(f"Best matching product: {best_match_key}")
+
+# Usage example - Sync context (like FastAPI, Django, etc.)
+def example_usage_sync():
+    pipeline = UnifiedImageSearchPipeline(
+        dataset_file="datasets/base_products_HASH.parquet",
+        api_key="your-api-key-here",
+        base_url="https://turbo.torob.com/v1",
+        temperature=0.1,
+        n_candidates=100,
+        top_k_layer2=10
+    )
     
+    user_image_b64 = "your-base64-image-string-here"
+    
+    # Use sync wrapper when already in an event loop
+    best_match_key = search_sync(pipeline, user_image_b64)
     print(f"Best matching product: {best_match_key}")
 
 
 if __name__ == "__main__":
-    asyncio.run(example_usage())
+    asyncio.run(example_usage_async())

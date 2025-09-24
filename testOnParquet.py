@@ -47,5 +47,5 @@ if __name__ == '__main__':
     # b64_str = url_to_base64(test_url)
     # print(b64_str)
 
-    test_random_key = 'wytpdo'  # Replace with actual random_key
+    test_random_key = 'djivgo'  # Replace with actual random_key
     test_get_image_by_random_key(test_random_key)
