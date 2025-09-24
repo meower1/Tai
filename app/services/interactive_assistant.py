@@ -351,18 +351,10 @@ class InteractiveShoppingAgent:
         state.reset()
 
         if not member_key:
-            response = {
-                "message": "نتوانستم گزینه مناسبی پیدا کنم، لطفا جستجوی دقیق‌تری انجام دهید.",
-                "base_random_keys": None,
-                "member_random_keys": None,
-            }
+            response: Dict[str, Any] = {"member_random_keys": None}
             return self._with_debug(response, snapshot=debug_snapshot)
 
-        response = {
-            "message": "بر اساس سلیقه شما این گزینه را پیشنهاد می‌کنم:",
-            "base_random_keys": None,
-            "member_random_keys": [member_key],
-        }
+        response = {"member_random_keys": [member_key]}
         return self._with_debug(response, snapshot=debug_snapshot)
 
     # ------------------------------------------------------------------

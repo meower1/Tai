@@ -333,5 +333,5 @@ def test_interactive_flow_returns_member_key(interactive_agent):
         "filter_calls": calls,
     }
     assert second_response["member_random_keys"] == ["member-1"], second_response
-    assert second_response["base_random_keys"] is None
-    assert second_response["message"]
+    assert "base_random_keys" not in second_response
+    assert "message" not in second_response
