@@ -5,7 +5,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from openai import OpenAI, OpenAIError
-
+from app.services.image_Product_Finder import UnifiedImageSearchPipeline, search_sync
+import asyncio
 
 class ImageObjectIdentifier:
     def __init__(
@@ -31,6 +32,15 @@ class ImageObjectIdentifier:
         self._http_client = httpx.Client(timeout=timeout)
 
         self._image_cache: Dict[str, str] = {}
+
+        self.unified_search_pipeline = UnifiedImageSearchPipeline(
+            dataset_file="datasets/base_products_HASH.parquet",
+            api_key="trb-5e5dbed606284c68df-d9cc-401b-8fb5-dabe83edbcf8",
+            base_url="https://turbo.torob.com/v1",
+            temperature=0.1,
+            n_candidates=100,
+            top_k_layer2=10
+        )
 
         logging.basicConfig(level=logging.INFO)
         self.logger = logging.getLogger(__name__)
@@ -99,6 +109,24 @@ class ImageObjectIdentifier:
             self.logger.error("Error processing image %s: %s", image_source, exc)
             raise
 
+    async def _get_random_key_from_image(self, base64_image: str) -> str:
+        """Helper async method to get random_key using UnifiedImageSearchPipeline"""
+        return await self.unified_search_pipeline.search(base64_image)
+
+    def query_maker(self, image_source: str, user_description: str) -> str:
+        """Generate an optimized search query from the detected product using UnifiedImageSearchPipeline for random_key."""
+        detected_object_info = self.detect_main_object(image_source, user_description)
+        base64_image = self.get_base64_encoded_image(image_source)
+
+        # Run async search to get random_key
+        try:
+            random_key = asyncio.run(self._get_random_key_from_image(base64_image))
+        except Exception as exc:
+            self.logger.error("Error in getting random_key from image: %s", exc)
+            random_key = detected_object_info
+
+        return random_key
+
     def _run_chat_completion(
         self,
         messages: List[Dict[str, Any]],
@@ -163,34 +191,6 @@ class ImageObjectIdentifier:
             self.logger.error("Error in object detection: %s", exc)
             return "شیء نامشخص"
 
-    def query_maker(self, image_source: str, user_description: str) -> str:
-        """Generate an optimized search query from the detected product."""
-        detected_object_info = self.detect_main_object(image_source, user_description)
-        base64_image = self.get_base64_encoded_image(image_source)
-
-        prompt = f"""You are a search query optimization expert.\n\nDetected product: \"{detected_object_info}\"\nUser request: \"{user_description}\"\n\nYour task:\n1. Extract ONLY features that are clearly visible in the image:\n   - Color (only if clearly visible)\n   - Pattern/design (only visible patterns like floral, geometric, striped)\n   - Shape and form (round, square, rectangular, etc.)\n   - Brand/text (only if readable text/logos are visible)\n   - Style (modern, classic, traditional - only if visually obvious)\n\n2. IMPORTANT - DO NOT include features that are NOT visually determinable:\n   - Material texture you cannot see (like \"velvet\", \"cotton\", \"silk\" unless clearly visible texture)\n   - Temperature properties (warm, cool, soft, hard)\n   - Quality or grade (high-quality, premium, cheap)\n   - Specific material names unless clearly labeled or user mentioned them\n   - Size descriptions unless clearly comparable to other objects\n\n3. Use information from user description for non-visible features:\n   - If user mentions material (like \"مخمل\", \"پنبه\", \"ابریشم\") - include it\n   - If user mentions specific properties - include them\n   - Combine user-provided info with visible features\n\n4. Create optimized search query in Persian/Farsi:\n   - Start with main product name\n   - Add visible colors/patterns\n   - Add user-mentioned materials/properties\n   - Keep it natural and searchable\n\nExamples:\n- Image shows blue blanket, user says nothing about material → \"پتو آبی\"\n- Image shows blue blanket, user mentions \"پتو مخمل\" → \"پتو مخمل آبی\"\n- Image shows patterned rug, user says \"فرش ایرانی\" → \"فرش ایرانی طرح‌دار\"\n\n5. Response format:\n   - Return ONLY the search query as a plain string\n   - No quotes, no explanations, no additional text\n   - Just the Persian search terms\n\nSearch query:"""
-
-        message = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
-                    },
-                ],
-            }
-        ]
-
-        try:
-            result = self._run_chat_completion(message)
-            result = result.replace('"', "").replace("کوئری جستجو:", "").strip()
-            return result
-        except Exception as exc:  # pragma: no cover - defensive
-            self.logger.error("Error in query generation: %s", exc)
-            return detected_object_info
-
     def _classify_user_intent(self, user_query: str) -> Dict[str, Any]:
         """Classify whether the user wants object identification or product search."""
         intent_prompt = f"""You are a user intent understanding expert. Analyze the user's message:\n\nUser message: \"{user_query}\"\n\nIntent types:\n1. Object identification: User wants to know what this is\n   - Keywords: \"what is\", \"what's this\", \"identify\", \"tell me what\", \"چیه\", \"چی هست\", \"این چیست\"\n   \n2. Product search: User wants to find/search for the product\n   - Keywords: \"find\", \"search\", \"where to buy\", \"looking for\", \"پیدا کن\", \"جستجو\", \"کجا بخرم\", \"دنبال این\"\n\nRespond only with JSON:\n{{\"productRequest\": true}} for product search\n{{\"productRequest\": false}} for object identification\n\nJSON:"""
@@ -227,7 +227,8 @@ class ImageObjectIdentifier:
             wants_product = intent_result.get("productRequest", False)
 
             if wants_product:
-                result = self.query_maker(image_source, user_query)
+                base64_image = self.get_base64_encoded_image(image_source)
+                result = search_sync(self.unified_search_pipeline, base64_image)
                 return result, "search_query"
 
             result = self.detect_main_object(image_source, user_query)
@@ -255,8 +256,8 @@ if __name__ == "__main__":
         temperature=0.1,
     )
 
-    image_url = "https://image.torob.com/base/images/7i/p6/7ip6Yt4qrJWb_ra8.jpg"
-    user_query = "این محصولو واسم پیدا میکنی؟"
+    image_url = "http://127.0.0.1:8888/files/output/1404-07-01_225411_t1390-9e_f25d3bd6_%D9%84%D8%B7%D9%81%D8%A7_%DB%8C%DA%A9_%D9%85%D8%AD%D8%B5%D9%88%D9%84_%D9%85%D8%B1%D8%AA%D8%A8%D8%B7_%D9%85%D9%86%D8%A7%D8%B3%D8%A8_%D8%A8%D8%A7_%D8%AA%D8%B5%D9%88%DB%8C%D8%B1_%D8%A8%D9%87_%D9%85.jpg"
+    user_query = "این محصولو چیه؟"
 
     result, intent = identifier.process_user_query(image_url, user_query)
     print(f"Result: {result}")

@@ -204,8 +204,12 @@ def handle_image_flow(
     result, intent = identifier.process_user_query(image_content, user_query)
 
     if intent == "search_query":
-        search_result = run_product_search(result, top_k=3)
-        return _prepare_search_response(search_result, base_limit=1)
+        keys = result
+        return {
+            "message": None,
+            "base_random_keys": [keys] if keys else [],
+            "member_random_keys": None,
+        }
 
     if intent == "object_identification":
         return {
