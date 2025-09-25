@@ -183,48 +183,23 @@ class InteractiveShoppingAgent:
             return False
 
         analysis = self._safe_analyze_query(cleaned_query)
-        if analysis.get("contains_product_code"):
-            return False
 
-        normalized_query = analysis.get("cleaned_query", cleaned_query)
-        if self._looks_specific_query(normalized_query):
-            return False
+        interactive_flag = bool(analysis.get("interactive_question", False))
 
-        general_markers = (
-            "دنبال",
-            "کمکم",
-            "می خوام",
-            "میخوام",
-            "می‌خوام",
-            "پیشنهاد",
-            "فروشنده",
-            "بهترین",
-            "چه گزینه",
-            "کمکم",
-            "نیاز دارم",
-        )
-        marker_count = sum(1 for marker in general_markers if marker in normalized_query)
+        if self.debug_mode:
+            logger.debug(
+                "Interactive detection analysis | query='%s' | cleaned='%s' | interactive_question=%s",
+                query,
+                analysis.get("cleaned_query"),
+                interactive_flag,
+            )
 
-        if marker_count >= 2:
-            return True
+        if interactive_flag:
+            logger.info(
+                "Interactive scenario detected; switching to interactive assistant flow"
+            )
 
-        if len(normalized_query.split()) >= 6:
-            return True
-
-        if self.openai_client:
-            prompt = self._build_interactive_detection_prompt(query, normalized_query)
-            try:
-                response = self.openai_client.chat.completions.create(
-                    model="gpt-4.1-mini",
-                    messages=[{"role": "user", "content": prompt}],
-                    temperature=0,
-                )
-                payload = json.loads(response.choices[0].message.content.strip())
-                return bool(payload.get("needs_interactive", False))
-            except Exception as exc:
-                logger.warning("Interactive detection fallback due to error: %s", exc)
-
-        return False
+        return interactive_flag
 
     def handle_conversation_turn(
         self,
@@ -369,6 +344,7 @@ class InteractiveShoppingAgent:
                 "cleaned_query": query.strip(),
                 "contains_product_code": False,
                 "asked_extra_features": False,
+                "interactive_question": False,
             }
 
     def _detect_category(self, cleaned_query: str) -> Optional[Dict[str, Any]]:
@@ -1254,23 +1230,6 @@ class InteractiveShoppingAgent:
                 return canonical_raw
         return None
 
-    def _looks_specific_query(self, query: str) -> bool:
-        lowered = query.lower()
-        for keyword in ("مدل", "کد", "شناسه"):
-            if keyword in lowered:
-                return True
-
-        tokens = query.replace("،", " ").replace(",", " ").split()
-        for token in tokens:
-            normalized = self._normalize_preference_value(token)
-            if normalized.isdigit() and len(normalized) >= 3:
-                return True
-            has_alpha = any(ch.isalpha() for ch in normalized)
-            has_digit = any(ch.isdigit() for ch in normalized)
-            if has_alpha and has_digit and len(normalized) >= 4:
-                return True
-        return False
-
     def _is_range_preference(self, value: str) -> bool:
         if not value:
             return False
@@ -1399,16 +1358,6 @@ class InteractiveShoppingAgent:
             logger.debug("Interactive assistant snapshot: %s", snapshot)
 
         return snapshot
-
-    def _build_interactive_detection_prompt(self, raw_query: str, cleaned_query: str) -> str:
-        return (
-            "You are a classifier for a Persian e-commerce assistant.\n"
-            "Decide whether the query is too open-ended or lacks identifiers, requiring a multi-turn clarification flow.\n"
-            "Mark needs_interactive true when the user asks for help choosing, compares options, or omits specific product codes.\n"
-            "Return JSON {\"needs_interactive\": true/false}.\n\n"
-            f"Raw Query: {raw_query}\n"
-            f"Cleaned Query: {cleaned_query}"
-        )
 
     def _build_category_prompt(self, user_query: str, candidates: List[Dict[str, Any]]) -> str:
         return (

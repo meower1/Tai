@@ -38,7 +38,11 @@ class ProductComparisonAgent:
         logger.info("OpenAI client initialized for comparison agent")
 
     def compare_products(
-        self, product_ids: List[str], query: str
+        self,
+        product_ids: List[str],
+        query: str,
+        *,
+        prefetched_records: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> Optional[Dict[str, Optional[str]]]:
         if not self.openai_client:
             logger.error("OpenAI client not initialized for comparison agent")
@@ -48,10 +52,25 @@ class ProductComparisonAgent:
             logger.error("Comparison requires at least two product IDs: %s", product_ids)
             return None
 
+        prefetched_lookup: Dict[str, Dict[str, Any]] = {}
+        if prefetched_records:
+            for key, record in prefetched_records.items():
+                if not isinstance(key, str) or not isinstance(record, dict):
+                    continue
+                prefetched_lookup[key] = record
+                lowered = key.lower()
+                if lowered not in prefetched_lookup:
+                    prefetched_lookup[lowered] = record
+
         comparison_records: List[Dict[str, Any]] = []
 
         for product_id in product_ids[:2]:
-            record = self._fetch_product_record(product_id)
+            prefetched = prefetched_lookup.get(product_id) or prefetched_lookup.get(
+                product_id.lower()
+            )
+            record = self._fetch_product_record(
+                product_id, prefetched_product=prefetched
+            )
             if not record:
                 logger.warning("Product %s not found; aborting comparison", product_id)
                 return None
@@ -90,12 +109,22 @@ class ProductComparisonAgent:
             logger.error("Error in product comparison agent: %s", exc)
             return None
 
-    def _fetch_product_record(self, product_id: str) -> Optional[Dict[str, Any]]:
+    def _fetch_product_record(
+        self,
+        product_id: str,
+        *,
+        prefetched_product: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
         if not self.feature_agent:
             logger.error("Feature agent not initialized; cannot fetch product %s", product_id)
             return None
 
-        record = self.feature_agent.get_product_by_id(product_id)
+        if prefetched_product:
+            record = prefetched_product
+            if "id" not in record:
+                record = {**record, "id": product_id}
+        else:
+            record = self.feature_agent.get_product_by_id(product_id)
         if not record:
             return None
 
@@ -377,6 +406,15 @@ def get_comparison_agent() -> ProductComparisonAgent:
     return _comparison_agent
 
 
-def compare_products(product_ids: List[str], query: str) -> Optional[Dict[str, Optional[str]]]:
+def compare_products(
+    product_ids: List[str],
+    query: str,
+    *,
+    prefetched_records: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Optional[str]]]:
     agent = get_comparison_agent()
-    return agent.compare_products(product_ids, query)
+    return agent.compare_products(
+        product_ids,
+        query,
+        prefetched_records=prefetched_records,
+    )

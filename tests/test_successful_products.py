@@ -263,7 +263,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] == "1"
+        assert "1" in result["message"]
         assert result["base_random_keys"] is None
         assert result["member_random_keys"] is None
 

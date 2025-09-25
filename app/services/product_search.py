@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import logging
 import os
 import re
@@ -83,9 +84,17 @@ class SearchAgent:
 
         query_analysis = self._analyze_query(raw_query)
         cleaned_query = query_analysis["cleaned_query"]
+        interactive_flag = query_analysis.get("interactive_question", False)
+        if interactive_flag:
+            logger.info(
+                "Query flagged for interactive assistance: %s",
+                raw_query,
+            )
 
         if query_analysis.get("compares_products"):
-            comparison_result = self._handle_product_comparison(raw_query, query_analysis)
+            comparison_result = self._handle_product_comparison(
+                raw_query, query_analysis
+            )
             if comparison_result:
                 if debug_mode:
                     logger.info(
@@ -145,6 +154,7 @@ class SearchAgent:
             "compares_products": query_analysis.get("compares_products", False),
             "compared_products": query_analysis.get("compared_products", []),
             "comparison_debug": None,
+            "interactive_question": query_analysis.get("interactive_question", False),
         }
 
         if debug_mode:
@@ -235,6 +245,7 @@ class SearchAgent:
             "compares_products": query_analysis.get("compares_products", False),
             "compared_products": query_analysis.get("compared_products", []),
             "comparison_debug": None,
+            "interactive_question": query_analysis.get("interactive_question", False),
         }
 
     def _answer_feature_question(self, product_id: str, query: str) -> Optional[str]:
@@ -250,9 +261,20 @@ class SearchAgent:
         self, raw_query: str, query_analysis: Dict[str, Any]
     ) -> Optional[Dict[str, Any]]:
         candidates: List[Dict[str, Any]] = []
+        prefetched_records: Dict[str, Dict[str, Any]] = {}
         for item in query_analysis.get("compared_products", []):
-            if isinstance(item, dict) and item.get("product_id"):
-                candidates.append(item)
+            if not isinstance(item, dict) or not item.get("product_id"):
+                continue
+
+            product_id = item["product_id"]
+            record = item.get("product_record")
+            if record:
+                prefetched_records[product_id] = record
+                lowered = product_id.lower()
+                if lowered not in prefetched_records:
+                    prefetched_records[lowered] = record
+
+            candidates.append(item)
 
         if len(candidates) < 2:
             logger.warning(
@@ -269,20 +291,22 @@ class SearchAgent:
 
         product_ids = [candidate["product_id"] for candidate in candidates]
         comparison_response = self.comparison_agent.compare_products(
-            product_ids, raw_query
+            product_ids,
+            raw_query,
+            prefetched_records=prefetched_records if prefetched_records else None,
         )
 
         if not comparison_response or not isinstance(
             comparison_response.get("message"), str
         ):
-            logger.error("Comparison agent returned invalid response: %s", comparison_response)
+            logger.error(
+                "Comparison agent returned invalid response: %s", comparison_response
+            )
             return None
 
         best_id = comparison_response.get("best_product_id")
         if best_id not in product_ids:
-            logger.warning(
-                "Comparison agent best id not among candidates: %s", best_id
-            )
+            logger.warning("Comparison agent best id not among candidates: %s", best_id)
             best_id = None
 
         products_list = self._collect_comparison_products(candidates)
@@ -329,6 +353,7 @@ class SearchAgent:
             "compares_products": True,
             "compared_products": product_ids,
             "comparison_debug": comparison_debug,
+            "interactive_question": query_analysis.get("interactive_question", False),
         }
 
     def _collect_comparison_products(
@@ -379,7 +404,9 @@ class SearchAgent:
 
             try:
                 record = self.feature_agent.get_product_by_id(product_id)
-            except Exception as exc:  # Defensive guard: log and continue on lookup failures
+            except (
+                Exception
+            ) as exc:  # Defensive guard: log and continue on lookup failures
                 logger.error(
                     "Error retrieving product %s for logging: %s", product_id, exc
                 )
@@ -398,7 +425,9 @@ class SearchAgent:
 
             try:
                 members_data = (
-                    self.feature_agent.get_members_data(members_keys) if members_keys else []
+                    self.feature_agent.get_members_data(members_keys)
+                    if members_keys
+                    else []
                 )
             except Exception as exc:
                 logger.error(
@@ -512,7 +541,11 @@ class SearchAgent:
                     continue
                 if not source:
                     continue
-                title = source.get("persian_name") or source.get("english_name") or candidate
+                title = (
+                    source.get("persian_name")
+                    or source.get("english_name")
+                    or candidate
+                )
                 fetched = {
                     "product_id": candidate,
                     "product_title": title,
@@ -528,6 +561,54 @@ class SearchAgent:
     def _resolve_product_for_comparison(
         self, cleaned_query: str, contains_product_code: bool
     ) -> Optional[Dict[str, Any]]:
+        prefetched_record: Optional[Dict[str, Any]] = None
+
+        if self.feature_agent:
+            direct_ids = self._extract_explicit_identifiers(cleaned_query)
+            for candidate in direct_ids:
+                normalized_candidates = [candidate]
+                lowered = candidate.lower()
+                if lowered not in normalized_candidates:
+                    normalized_candidates.append(lowered)
+
+                fetched_record: Optional[Dict[str, Any]] = None
+                resolved_id: Optional[str] = None
+
+                for candidate_id in normalized_candidates:
+                    try:
+                        fetched_record = self.feature_agent.get_product_by_id(candidate_id)
+                    except Exception as exc:
+                        logger.error(
+                            "Error retrieving product %s during comparison resolution: %s",
+                            candidate_id,
+                            exc,
+                        )
+                        fetched_record = None
+                    if fetched_record:
+                        resolved_id = fetched_record.get("id") or candidate_id
+                        break
+
+                if fetched_record and resolved_id:
+                    prefetched_record = fetched_record
+                    product_title = (
+                        fetched_record.get("persian_name")
+                        or fetched_record.get("english_name")
+                        or ""
+                    )
+                    return {
+                        "product_id": resolved_id,
+                        "product_title": product_title,
+                        "products": [
+                            {
+                                "product_id": resolved_id,
+                                "product_title": product_title,
+                            }
+                        ],
+                        "cleaned_query": cleaned_query,
+                        "contains_product_code": contains_product_code,
+                        "product_record": prefetched_record,
+                    }
+
         embedding = self._generate_embedding(cleaned_query)
         if not embedding:
             return None
@@ -577,12 +658,24 @@ class SearchAgent:
         elif interim_result.get("products"):
             product_title = interim_result["products"][0].get("product_title")
 
+        if self.feature_agent and top_product_id:
+            try:
+                prefetched_record = self.feature_agent.get_product_by_id(top_product_id)
+            except Exception as exc:
+                logger.error(
+                    "Error retrieving product %s during comparison resolution: %s",
+                    top_product_id,
+                    exc,
+                )
+                prefetched_record = None
+
         return {
             "product_id": top_product_id,
             "product_title": product_title,
             "products": interim_result.get("products", []),
             "cleaned_query": cleaned_query,
             "contains_product_code": contains_product_code,
+            "product_record": prefetched_record,
         }
 
     def _refine_product_code_results(
@@ -600,19 +693,49 @@ class SearchAgent:
                 json.dumps(initial_result, indent=2, ensure_ascii=False),
             )
 
+        products_for_prompt = self._prepare_products_for_refinement(
+            initial_result.get("products", [])
+        )
+
+        if debug_mode:
+            logger.info(
+                "Products prepared for refinement prompt: %s",
+                json.dumps(products_for_prompt, indent=2, ensure_ascii=False),
+            )
+
+        if not products_for_prompt:
+            if debug_mode:
+                logger.warning(
+                    "No products available for refinement prompt; using initial results"
+                )
+            return initial_result
+
         prompt = self._build_refinement_prompt(
-            initial_result["cleaned_query"], initial_result["products"]
+            initial_result["cleaned_query"], products_for_prompt
         )
 
         if debug_mode:
             logger.info("Refinement prompt sent to OpenAI: %s", prompt)
 
         try:
-            response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-nano",
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0,
-            )
+            def _call_refinement() -> Any:
+                return self.openai_client.chat.completions.create(
+                    model="gpt-4.1-nano",
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0,
+                )
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(_call_refinement)
+                try:
+                    response = future.result(timeout=5.0)
+                except FuturesTimeoutError:
+                    future.cancel()
+                    if debug_mode:
+                        logger.warning(
+                            "Refinement call exceeded 5.0s timeout; using initial results"
+                        )
+                    return initial_result
             response_text = response.choices[0].message.content.strip()
 
             if debug_mode:
@@ -744,6 +867,7 @@ class SearchAgent:
                 "cleaned_query": self._convert_persian_digits(raw_query.strip()),
                 "contains_product_code": False,
                 "asked_extra_features": False,
+                "interactive_question": False,
                 "compares_products": False,
                 "compared_products": [],
             }
@@ -803,12 +927,17 @@ class SearchAgent:
             if compares_products:
                 asked_extra_features = False
 
+            interactive_question = bool(result.get("interactive_question", False))
+            if interactive_question and result.get("contains_product_code"):
+                interactive_question = False
+
             return {
                 "cleaned_query": cleaned,
                 "contains_product_code": bool(
                     result.get("contains_product_code", False)
                 ),
                 "asked_extra_features": asked_extra_features,
+                "interactive_question": interactive_question,
                 "compares_products": compares_products,
                 "compared_products": comparison_results,
             }
@@ -818,6 +947,7 @@ class SearchAgent:
                 "cleaned_query": self._convert_persian_digits(raw_query.strip()),
                 "contains_product_code": False,
                 "asked_extra_features": False,
+                "interactive_question": False,
                 "compares_products": False,
                 "compared_products": [],
             }
@@ -828,6 +958,7 @@ class SearchAgent:
 Task:
 Clean and analyze Persian product queries by removing unnecessary words while preserving product-specific information.
 Convert any Persian digits (۰۱۲۳۴۵۶۷۸۹) to English digits (0123456789).
+Detect high-level shopping assistance requests where the user asks for help finding the right product or seller without specifying an exact item.
 
 Cleaning Rules:
 - Remove only lightweight greetings/fillers: سلام, داداش, داداشم, لطفا, لطفاً, ممنون, ممنونم, تشکر, متشکرم, خواهشمندم
@@ -864,6 +995,14 @@ Set to true ONLY for explicit questions that use interrogative words, question m
 
 Set asked_extra_features to false when the user simply states preferences or conditional phrases without asking an explicit question (e.g., "اگر موجود دارید").
 
+Interactive question detection (interactive_question = true):
+- Set to true only when the user explicitly asks for guidance, comparisons, or recommendations (e.g., "کمکم کن", "چه گزینه‌ای پیشنهاد می‌دی؟", "بهترین انتخاب").
+- Require conversational intent markers such as direct questions to the assistant, expressions of uncertainty, or multiple alternative options that need evaluation.
+- Keep false when the user describes a concrete item to purchase with specific attributes, ingredients, or components, even if no model code is present (e.g., "درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا").
+- Keep false for straightforward shopping lists or single-product build requirements where the user already specifies what should be included.
+- If both specific attributes and vague helper wording appear, prefer false unless the user explicitly requests advice or a comparison.
+- When true, still clean the query but do not fabricate details.
+
 Product Comparison Detection (compares_products = true):
 - Detect when the user explicitly compares or contrasts exactly two distinct products.
 - Preserve every identifier for each product (names, model codes, attributes) in its own cleaned_query entry.
@@ -876,6 +1015,7 @@ Output Format:
     "cleaned_query": "cleaned Persian product name",
     "contains_product_code": true/false,
     "asked_extra_features": true/false,
+    "interactive_question": true/false,
     "compares_products": true/false,
     "compared_products": [
         {"cleaned_query": "product A", "contains_product_code": true/false},
@@ -886,22 +1026,26 @@ Output Format:
 Examples:
 
 Input: سلام، من به دنبال خرید ساعت دیواری مدرن فلزی سایز 60 مدل 122 هستم. (پس کرایه) اگر موجود دارید لطفا راهنمایی کنید. ممنون.
-Output: {"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 مدل 122 پس کرایه", "contains_product_code": true, "asked_extra_features": false}
+Output: {"cleaned_query": "ساعت دیواری مدرن فلزی سایز 60 مدل 122 پس کرایه", "contains_product_code": true, "asked_extra_features": false, "interactive_question": false}
 
 Input: تراکم قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی - 12 متری چقدر است؟
-Output: {"cleaned_query": "قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی 12 متری", "contains_product_code": false, "asked_extra_features": true}
+Output: {"cleaned_query": "قالی فرش 1200 شانه برجسته نقشه برکه زمینه یاسی 12 متری", "contains_product_code": false, "asked_extra_features": true, "interactive_question": false}
 
 Input: شمع تزیینی شمعدونی پیچی سبز با ارتفاع ۲۵ سانتی‌متر که ۱ عددی است را می‌خواهم.
-Output: {"cleaned_query": "شمع تزیینی شمعدونی پیچی سبز 25 سانتی 1 عددی", "contains_product_code": false, "asked_extra_features": false}
+Output: {"cleaned_query": "شمع تزیینی شمعدونی پیچی سبز 25 سانتی 1 عددی", "contains_product_code": false, "asked_extra_features": false, "interactive_question": false}
 
 Input: سلام. لطفاً پاف نیمکت انتظار سه نفره با ستون‌بندی اسفنج مبلی و رنگ‌بندی مختلف را که امکان ارسال به سراسر ایران دارد، برای من تهیه کنید. متشکرم.
-Output: {"cleaned_query": "پاف نیمکت انتظار سه نفره ستون بندی اسفنج مبلی رنگ بندی مختلف ارسال به سراسر ایران", "contains_product_code": false, "asked_extra_features": false}
+Output: {"cleaned_query": "پاف نیمکت انتظار سه نفره ستون بندی اسفنج مبلی رنگ بندی مختلف ارسال به سراسر ایران", "contains_product_code": false, "asked_extra_features": false, "interactive_question": false}
+
+Input: سلام! من دنبال یه لوستر سقفی هستم که برای اتاق نشیمن مناسب باشه. می‌تونید یه فروشنده خوب معرفی کنید؟
+Output: {"cleaned_query": "لوستر سقفی مناسب اتاق نشیمن فروشنده خوب", "contains_product_code": false, "asked_extra_features": false, "interactive_question": true}
 
 Input: کدام یک بین «یخچال فریزر ۴ کشویی ظرفیت ۲۹۴۶» شناسه «kdihkn» و «یخچال ایستکول ظرفیت ۵ فوت» با شناسه «bmonga» مصرف انرژی بهتری دارد؟
 Output: {
   "cleaned_query": "یخچال فریزر 4 کشویی ظرفیت 2946 شناسه kdihkn و یخچال ایستکول ظرفیت 5 فوت شناسه bmonga",
   "contains_product_code": true,
   "asked_extra_features": false,
+  "interactive_question": false,
   "compares_products": true,
   "compared_products": [
     {"cleaned_query": "یخچال فریزر 4 کشویی ظرفیت 2946 شناسه kdihkn", "contains_product_code": true},
@@ -910,16 +1054,17 @@ Output: {
 }
 
 Input: آبمیوه گیری جنرال مدل GE9845 چند کاره: این پایه چند فروشگاه با ضمانت دارد؟
-Output: {"cleaned_query": "آبمیوه گیری جنرال مدل GE9845 چند کاره", "contains_product_code": true, "asked_extra_features": true}
+Output: {"cleaned_query": "آبمیوه گیری جنرال مدل GE9845 چند کاره", "contains_product_code": true, "asked_extra_features": true, "interactive_question": false}
 
 Input: آیا می‌توانید به من بگویید که وضعیت محصول "رولت خوری دست ساز سرامیکی رودخانه" از نظر نو یا دست دوم بودن چگونه است؟
-Output: {"cleaned_query": "رولت خوری دست ساز سرامیکی رودخانه", "contains_product_code": false, "asked_extra_features": true}
+Output: {"cleaned_query": "رولت خوری دست ساز سرامیکی رودخانه", "contains_product_code": false, "asked_extra_features": true, "interactive_question": false}
 
 Input: می‌خواستم بپرسم اندازه و متراژ فرش طلایی جدید الماس سیلور 1200 شانه چقدر است؟
-Output: {"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true}
+Output: {"cleaned_query": "فرش طلایی جدید الماس سیلور 1200 شانه", "contains_product_code": false, "asked_extra_features": true, "interactive_question": false}
 
 Input: {raw_query}
-Output:"""
+Output: {"cleaned_query": "...", "contains_product_code": true/false, "asked_extra_features": true/false, "interactive_question": true/false, "compares_products": true/false, "compared_products": []}
+"""
         return prompt.replace("{raw_query}", raw_query)
 
     def _generate_embedding(self, text: str) -> List[float]:
@@ -1048,7 +1193,10 @@ Output:"""
                 continue
             for existing in combined:
                 if existing.get("product_id") == product_id:
-                    existing["_hybrid_score"] = max(existing.get("_hybrid_score", 0), lexical_priority + vector_priority + 1000)
+                    existing["_hybrid_score"] = max(
+                        existing.get("_hybrid_score", 0),
+                        lexical_priority + vector_priority + 1000,
+                    )
                     break
             else:
                 product["_hybrid_score"] = lexical_priority + vector_priority + 1000
@@ -1075,7 +1223,9 @@ Output:"""
                 if keyword and self._token_present(normalized_title, keyword)
             )
 
-            if has_strong_code and keyword_hits >= max(1, len(keyword_tokens) // 2 or 1):
+            if has_strong_code and keyword_hits >= max(
+                1, len(keyword_tokens) // 2 or 1
+            ):
                 prioritized.append(item)
             else:
                 remaining.append(item)
@@ -1298,7 +1448,9 @@ Output:"""
             register_token(compact)
 
         identifier_pattern = r"(?:شناسه|کد|code|id)[:\s\-]*([A-Za-z0-9\u06F0-\u06F9]+)"
-        for match in re.finditer(identifier_pattern, normalized_text, flags=re.IGNORECASE):
+        for match in re.finditer(
+            identifier_pattern, normalized_text, flags=re.IGNORECASE
+        ):
             raw_identifier = match.group(1).strip()
             if not raw_identifier:
                 continue
@@ -1342,7 +1494,9 @@ Output:"""
         if not cleaned_query:
             return []
 
-        normalized_codes = {self._normalize_for_match(token) for token in code_tokens if token}
+        normalized_codes = {
+            self._normalize_for_match(token) for token in code_tokens if token
+        }
         stopwords = {
             "سلام",
             "پس",
@@ -1421,9 +1575,7 @@ Output:"""
 
         normalized_title = self._normalize_for_match(product_title)
         unique_codes = [
-            self._normalize_for_match(token)
-            for token in code_tokens
-            if token
+            self._normalize_for_match(token) for token in code_tokens if token
         ]
         dedup_codes: List[str] = []
         seen_codes: set[str] = set()
@@ -1455,7 +1607,6 @@ Output:"""
             score -= 100.0
 
         return score
-
 
     def _format_product_hit(
         self,
@@ -1555,6 +1706,35 @@ Output:"""
         except Exception as exc:
             logger.error("Error performing vector search: %s", exc)
             return []
+
+    @staticmethod
+    def _prepare_products_for_refinement(
+        products: List[Dict[str, Any]],
+        limit: int = 5,
+    ) -> List[Dict[str, Any]]:
+        sanitized: List[Dict[str, Any]] = []
+
+        for product in products:
+            if not isinstance(product, dict):
+                continue
+
+            product_id = product.get("product_id")
+            product_title = product.get("product_title")
+
+            if not product_id or not product_title:
+                continue
+
+            sanitized.append(
+                {
+                    "product_id": product_id,
+                    "product_title": product_title,
+                }
+            )
+
+            if len(sanitized) >= limit:
+                break
+
+        return sanitized
 
     @staticmethod
     def _build_refinement_prompt(

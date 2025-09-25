@@ -290,9 +290,11 @@ class ProductFeatureAgent:
         overall_stats: Dict[str, Optional[int]] = {
             "min": min(numeric_prices) if numeric_prices else None,
             "max": max(numeric_prices) if numeric_prices else None,
-            "average": int(round(sum(numeric_prices) / len(numeric_prices)))
-            if numeric_prices
-            else None,
+            "average": (
+                int(round(sum(numeric_prices) / len(numeric_prices)))
+                if numeric_prices
+                else None
+            ),
             "count": len(numeric_prices),
         }
 
@@ -310,18 +312,12 @@ class ProductFeatureAgent:
 
         price_stats_lines: List[str] = []
         if numeric_prices:
-            price_stats_lines.append(
-                f"- overall_min_price: {overall_stats['min']}"
-            )
-            price_stats_lines.append(
-                f"- overall_max_price: {overall_stats['max']}"
-            )
+            price_stats_lines.append(f"- overall_min_price: {overall_stats['min']}")
+            price_stats_lines.append(f"- overall_max_price: {overall_stats['max']}")
             price_stats_lines.append(
                 f"- overall_average_price: {overall_stats['average']}"
             )
-            price_stats_lines.append(
-                f"- overall_price_count: {overall_stats['count']}"
-            )
+            price_stats_lines.append(f"- overall_price_count: {overall_stats['count']}")
         else:
             price_stats_lines.append("- No numeric price data available.")
 
@@ -342,9 +338,7 @@ class ProductFeatureAgent:
             "overall": overall_stats,
             "by_city": city_stats_list,
         }
-        price_summary_json = json.dumps(
-            price_summary_payload, ensure_ascii=False
-        )
+        price_summary_json = json.dumps(price_summary_payload, ensure_ascii=False)
 
         template = f"""You are a Persian product assistant. Answer the user's question using ONLY the structured information supplied here.
 
@@ -379,7 +373,7 @@ Guidelines:
 6. For city-specific availability, count how many sellers belong to that city name.
 7. Never invent data. If the relevant attribute is missing or empty, respond with exactly: "This information is not available."
 8. Present answers in concise Persian text (except the pure numeric responses described above). Keep all digits in English even inside Persian sentences.
-9. Before you send the final answer, scan it and replace every Persian digit (۰۱۲۳۴۵۶۷۸۹) with its English counterpart (0123456789) so the response never contains Persian numerals.
+9. Before you send the final answer, scan it and replace every Persian digit (۰۱۲۳۴۵۶۷۸۹) or numbers written in persian (صفر, یک, دو, ...) with its English counterpart (0123456789) so the response never contains Persian numerals. keep the rest of the response
 
 Examples:
 Q: "از چه موادی ساخته شده است؟"
