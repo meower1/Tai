@@ -50,8 +50,30 @@ def _summarise_binary_payload(payload: bytes, *, mime: str | None = None) -> str
     return f"<{label} len={size}B sha256={digest}>"
 
 
+def _build_attachment_summary(
+    *,
+    label: str,
+    base64_length: int,
+    decoded_length: int | None = None,
+    mime: str | None = None,
+) -> str:
+    payload: dict[str, Any] = {
+        "label": label,
+        "base64_len": base64_length,
+    }
+
+    if decoded_length is not None:
+        payload["decoded_len"] = decoded_length
+
+    if mime:
+        payload["mime"] = mime
+
+    return json.dumps(payload, ensure_ascii=False)
+
+
 def _format_base64_string(value: str) -> tuple[str | None, str | None]:
-    data_url_match = _BASE64_DATA_URL_PATTERN.match(value.strip())
+    stripped_value = value.strip()
+    data_url_match = _BASE64_DATA_URL_PATTERN.match(stripped_value)
     if data_url_match:
         data = data_url_match.group("data")
         stripped_data = re.sub(r"\s+", "", data)
@@ -65,11 +87,18 @@ def _format_base64_string(value: str) -> tuple[str | None, str | None]:
             return decoded_text, None
 
         mime = data_url_match.group("mime")
-        return _summarise_binary_payload(decoded, mime=mime), value
+        summary = _summarise_binary_payload(decoded, mime=mime)
+        attachment = _build_attachment_summary(
+            label="data_url",
+            base64_length=len(stripped_value),
+            decoded_length=len(decoded),
+            mime=mime,
+        )
+        return summary, attachment
 
-    if len(value) >= 128 and _BASE64_BODY_PATTERN.fullmatch(value.strip()):
+    if len(stripped_value) >= 128 and _BASE64_BODY_PATTERN.fullmatch(stripped_value):
         try:
-            decoded_bytes = base64.b64decode(value, validate=True)
+            decoded_bytes = base64.b64decode(stripped_value, validate=True)
         except (binascii.Error, ValueError):
             return None, None
 
@@ -77,7 +106,14 @@ def _format_base64_string(value: str) -> tuple[str | None, str | None]:
         if decoded_text is not None:
             return decoded_text, None
 
-        return _summarise_binary_payload(decoded_bytes), value
+        summary = _summarise_binary_payload(decoded_bytes)
+        attachment = _build_attachment_summary(
+            label="base64",
+            base64_length=len(stripped_value),
+            decoded_length=len(decoded_bytes),
+        )
+
+        return summary, attachment
 
     return None, None
 

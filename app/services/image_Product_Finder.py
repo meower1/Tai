@@ -1,3 +1,4 @@
+import logging
 import pandas as pd
 import numpy as np
 from typing import List, Dict, Union, Optional
@@ -29,7 +30,7 @@ class UnifiedImageSearchPipeline:
         layer2_nfeatures: int = 500,
         layer2_match_threshold: int = 60,
         max_concurrency: int = 20
-    ):
+        ):
         """
         Unified pipeline for 3-layer image search
         
@@ -45,6 +46,8 @@ class UnifiedImageSearchPipeline:
             layer2_match_threshold: Distance threshold for ORB matching
             max_concurrency: Max concurrent connections for image downloads
         """
+        self.logger = logging.getLogger(f"{__name__}.UnifiedImageSearchPipeline")
+
         # Layer 1 setup
         self.n_candidates = n_candidates
         self.dataset_keys = []
@@ -58,13 +61,20 @@ class UnifiedImageSearchPipeline:
         self.match_threshold = layer2_match_threshold
         self.semaphore = asyncio.Semaphore(max_concurrency)
         self.top_k_layer2 = top_k_layer2
-        
+
         # Layer 3 setup
         self.llm = ChatOpenAI(
             api_key=api_key,
             base_url=base_url,
             model=model,
             temperature=temperature
+        )
+
+        self.logger.info(
+            "Unified image search pipeline initialised | dataset_size=%s | layer1_candidates=%s | layer2_top_k=%s",
+            len(self.dataset_keys),
+            self.n_candidates,
+            self.top_k_layer2,
         )
     
     def _load_dataset(self, dataset_file: str):
@@ -80,9 +90,14 @@ class UnifiedImageSearchPipeline:
         # Store data
         self.dataset_keys = df['random_key'].tolist()
         self.dataset_urls = df['image_url'].tolist() if 'image_url' in df.columns else [None] * len(df)
-        
+
         # Convert hashes to bit arrays
         self.dataset_hashes = np.array([self._phash_to_bits(h) for h in df['image_phash']])
+        self.logger.info(
+            "Dataset loaded | path=%s | entries=%s",
+            dataset_file,
+            len(self.dataset_keys),
+        )
     
     def _base64_to_image(self, base64_str: str) -> Image.Image:
         """Convert base64 string to PIL Image"""
@@ -129,7 +144,18 @@ class UnifiedImageSearchPipeline:
         img_bytes = base64.b64decode(base64_str)
         img = Image.open(BytesIO(img_bytes)).convert("RGB")
         return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-    
+
+    def _encode_cv2_image_to_base64(self, image) -> Optional[str]:
+        """Encode an OpenCV BGR image to base64 JPEG."""
+        try:
+            success, buffer = cv2.imencode(".jpg", image)
+            if not success:
+                return None
+            return base64.b64encode(buffer).decode("utf-8")
+        except Exception as exc:  # pragma: no cover - defensive
+            self.logger.warning("Failed to encode candidate image to base64: %s", exc)
+            return None
+
     async def _download_image(self, session, url):
         """Async download image and convert to OpenCV BGR"""
         try:
@@ -169,11 +195,21 @@ class UnifiedImageSearchPipeline:
             
         _, cand_des = self._extract_features(cand_img)
         score = self._match_features(user_des, cand_des)
+
+        encoded_image = self._encode_cv2_image_to_base64(cand_img)
+        if encoded_image is None:
+            self.logger.warning(
+                "Skipping candidate due to missing base64 encoding | random_key=%s | url=%s",
+                cand["random_key"],
+                cand["image_url"],
+            )
+            return None
         
         return {
             "random_key": cand["random_key"],
             "image_url": cand["image_url"],
-            "score": score
+            "score": score,
+            "base64": encoded_image,
         }
     
     async def _layer2_refine(self, user_image_b64: str, candidates: List[Dict]) -> List[Dict]:
@@ -256,13 +292,27 @@ class UnifiedImageSearchPipeline:
         
         # Layer 1: pHash similarity search
         layer1_candidates = self._layer1_search(query_hash)
-        
+        self.logger.info(
+            "Layer 1 completed | query_hash=%s | candidates=%s",
+            query_hash,
+            len(layer1_candidates),
+        )
+
         # Layer 2: ORB feature matching
         layer2_candidates = await self._layer2_refine(user_image_b64, layer1_candidates)
-        
+        self.logger.info(
+            "Layer 2 completed | retained_candidates=%s",
+            len(layer2_candidates),
+        )
+
+        if not layer2_candidates:
+            self.logger.warning("Layer 2 produced no candidates; returning top Layer 1 match")
+            return layer1_candidates[0]['random_key'] if layer1_candidates else ""
+
         # Layer 3: LLM visual comparison
         best_match = self._layer3_refine({"base64": user_image_b64}, layer2_candidates)
-        
+        self.logger.info("Layer 3 completed | best_match=%s", best_match)
+
         return best_match
 
 

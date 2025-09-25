@@ -1,12 +1,18 @@
 import base64
+import binascii
+import hashlib
+import imghdr
 import json
 import logging
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from openai import OpenAI, OpenAIError
 from app.services.image_Product_Finder import UnifiedImageSearchPipeline, search_sync
 import asyncio
+
+_INLINE_BASE64_PATTERN = re.compile(r"^[A-Za-z0-9+/=\s]+$")
 
 class ImageObjectIdentifier:
     def __init__(
@@ -46,6 +52,52 @@ class ImageObjectIdentifier:
         self.logger = logging.getLogger(__name__)
 
     @staticmethod
+    def _summarise_image_bytes(image_bytes: bytes) -> Dict[str, Any]:
+        digest = hashlib.sha256(image_bytes).hexdigest()[:12]
+        image_format = imghdr.what(None, image_bytes) or "unknown"
+        return {
+            "sha256": digest,
+            "decoded_len": len(image_bytes),
+            "format": image_format,
+        }
+
+    @staticmethod
+    def _normalise_base64_payload(payload: str) -> str:
+        return re.sub(r"\s+", "", payload)
+
+    def _extract_inline_base64(self, image_source: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+        stripped = image_source.strip()
+        if not stripped:
+            return None
+
+        if not _INLINE_BASE64_PATTERN.fullmatch(stripped):
+            return None
+
+        normalised = self._normalise_base64_payload(stripped)
+        if len(normalised) < 64:
+            return None
+
+        try:
+            decoded = base64.b64decode(normalised, validate=True)
+        except (binascii.Error, ValueError):
+            return None
+
+        if len(decoded) < 64:
+            return None
+
+        metadata = self._summarise_image_bytes(decoded)
+        canonical_payload = base64.b64encode(decoded).decode("utf-8")
+        return canonical_payload, metadata
+
+    def _summarise_base64_payload(self, payload: str) -> Dict[str, Any]:
+        try:
+            decoded = base64.b64decode(payload, validate=True)
+        except (binascii.Error, ValueError):
+            return {"sha256": None, "decoded_len": None, "format": "invalid"}
+
+        return self._summarise_image_bytes(decoded)
+
+    @staticmethod
     def _validate_image_url(image_url: str) -> bool:
         """Validate if the image URL is properly formatted."""
         return image_url.startswith(("http://", "https://"))
@@ -58,14 +110,41 @@ class ImageObjectIdentifier:
                 _, encoded = image_source.split(",", 1)
             except ValueError as exc:
                 raise ValueError("Invalid data URL format for image") from exc
-            return encoded.strip()
+            encoded_image = encoded.strip()
+            metadata = self._summarise_base64_payload(encoded_image)
+            self.logger.info(
+                "Received data URL image | format=%s | decoded_len=%sB | sha256=%s",
+                metadata.get("format"),
+                metadata.get("decoded_len"),
+                metadata.get("sha256"),
+            )
+            return encoded_image
+
+        inline_result = self._extract_inline_base64(image_source)
+        if inline_result is not None:
+            encoded_image, metadata = inline_result
+            self.logger.info(
+                "Received inline base64 image | format=%s | decoded_len=%sB | sha256=%s",
+                metadata.get("format"),
+                metadata.get("decoded_len"),
+                metadata.get("sha256"),
+            )
+            return encoded_image
 
         if not self._validate_image_url(image_source):
             raise ValueError(f"Invalid image URL: {image_source}")
 
         if image_source in self._image_cache:
-            self.logger.info("Using cached image for %s", image_source)
-            return self._image_cache[image_source]
+            cached_payload = self._image_cache[image_source]
+            metadata = self._summarise_base64_payload(cached_payload)
+            self.logger.info(
+                "Using cached image for %s | format=%s | decoded_len=%sB | sha256=%s",
+                image_source,
+                metadata.get("format"),
+                metadata.get("decoded_len"),
+                metadata.get("sha256"),
+            )
+            return cached_payload
 
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -99,6 +178,14 @@ class ImageObjectIdentifier:
                 raise ValueError("Empty image data received")
 
             base64_image = base64.b64encode(image_data).decode("utf-8")
+            metadata = self._summarise_image_bytes(image_data)
+            self.logger.info(
+                "Downloaded image | url=%s | format=%s | decoded_len=%sB | sha256=%s",
+                image_source,
+                metadata.get("format"),
+                metadata.get("decoded_len"),
+                metadata.get("sha256"),
+            )
             self._image_cache[image_source] = base64_image
             return base64_image
 
@@ -225,22 +312,40 @@ class ImageObjectIdentifier:
         try:
             intent_result = self._classify_user_intent(user_query)
             wants_product = intent_result.get("productRequest", False)
+            self.logger.info(
+                "Intent classification | product_request=%s | query_chars=%s",
+                wants_product,
+                len(user_query),
+            )
 
             if wants_product:
                 base64_image = self.get_base64_encoded_image(image_source)
+                metadata = self._summarise_base64_payload(base64_image)
+                self.logger.info(
+                    "Running unified search pipeline | format=%s | decoded_len=%sB | sha256=%s",
+                    metadata.get("format"),
+                    metadata.get("decoded_len"),
+                    metadata.get("sha256"),
+                )
                 result = search_sync(self.unified_search_pipeline, base64_image)
+                self.logger.info("Unified search pipeline result | random_key=%s", result)
                 return result, "search_query"
 
             result = self.detect_main_object(image_source, user_query)
+            self.logger.info("Object identification result | name=%s", result)
             return result, "object_identification"
 
         except Exception as exc:  # pragma: no cover - defensive
-            self.logger.error("Error processing user query: %s", exc)
+            self.logger.exception("Error processing user query")
             try:
                 fallback_result = self.detect_main_object(image_source, user_query)
+                self.logger.info(
+                    "Fallback object identification result | name=%s",
+                    fallback_result,
+                )
                 return fallback_result, "object_identification"
             except Exception as fallback_exc:  # pragma: no cover - defensive
-                self.logger.error("Fallback also failed: %s", fallback_exc)
+                self.logger.exception("Fallback also failed")
                 return "خطا در پردازش تصویر", "error"
 
     def clear_cache(self) -> None:
