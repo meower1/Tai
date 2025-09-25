@@ -261,9 +261,20 @@ class SearchAgent:
         self, raw_query: str, query_analysis: Dict[str, Any]
     ) -> Optional[Dict[str, Any]]:
         candidates: List[Dict[str, Any]] = []
+        prefetched_records: Dict[str, Dict[str, Any]] = {}
         for item in query_analysis.get("compared_products", []):
-            if isinstance(item, dict) and item.get("product_id"):
-                candidates.append(item)
+            if not isinstance(item, dict) or not item.get("product_id"):
+                continue
+
+            product_id = item["product_id"]
+            record = item.get("product_record")
+            if record:
+                prefetched_records[product_id] = record
+                lowered = product_id.lower()
+                if lowered not in prefetched_records:
+                    prefetched_records[lowered] = record
+
+            candidates.append(item)
 
         if len(candidates) < 2:
             logger.warning(
@@ -280,7 +291,9 @@ class SearchAgent:
 
         product_ids = [candidate["product_id"] for candidate in candidates]
         comparison_response = self.comparison_agent.compare_products(
-            product_ids, raw_query
+            product_ids,
+            raw_query,
+            prefetched_records=prefetched_records if prefetched_records else None,
         )
 
         if not comparison_response or not isinstance(
@@ -548,6 +561,54 @@ class SearchAgent:
     def _resolve_product_for_comparison(
         self, cleaned_query: str, contains_product_code: bool
     ) -> Optional[Dict[str, Any]]:
+        prefetched_record: Optional[Dict[str, Any]] = None
+
+        if self.feature_agent:
+            direct_ids = self._extract_explicit_identifiers(cleaned_query)
+            for candidate in direct_ids:
+                normalized_candidates = [candidate]
+                lowered = candidate.lower()
+                if lowered not in normalized_candidates:
+                    normalized_candidates.append(lowered)
+
+                fetched_record: Optional[Dict[str, Any]] = None
+                resolved_id: Optional[str] = None
+
+                for candidate_id in normalized_candidates:
+                    try:
+                        fetched_record = self.feature_agent.get_product_by_id(candidate_id)
+                    except Exception as exc:
+                        logger.error(
+                            "Error retrieving product %s during comparison resolution: %s",
+                            candidate_id,
+                            exc,
+                        )
+                        fetched_record = None
+                    if fetched_record:
+                        resolved_id = fetched_record.get("id") or candidate_id
+                        break
+
+                if fetched_record and resolved_id:
+                    prefetched_record = fetched_record
+                    product_title = (
+                        fetched_record.get("persian_name")
+                        or fetched_record.get("english_name")
+                        or ""
+                    )
+                    return {
+                        "product_id": resolved_id,
+                        "product_title": product_title,
+                        "products": [
+                            {
+                                "product_id": resolved_id,
+                                "product_title": product_title,
+                            }
+                        ],
+                        "cleaned_query": cleaned_query,
+                        "contains_product_code": contains_product_code,
+                        "product_record": prefetched_record,
+                    }
+
         embedding = self._generate_embedding(cleaned_query)
         if not embedding:
             return None
@@ -597,12 +658,24 @@ class SearchAgent:
         elif interim_result.get("products"):
             product_title = interim_result["products"][0].get("product_title")
 
+        if self.feature_agent and top_product_id:
+            try:
+                prefetched_record = self.feature_agent.get_product_by_id(top_product_id)
+            except Exception as exc:
+                logger.error(
+                    "Error retrieving product %s during comparison resolution: %s",
+                    top_product_id,
+                    exc,
+                )
+                prefetched_record = None
+
         return {
             "product_id": top_product_id,
             "product_title": product_title,
             "products": interim_result.get("products", []),
             "cleaned_query": cleaned_query,
             "contains_product_code": contains_product_code,
+            "product_record": prefetched_record,
         }
 
     def _refine_product_code_results(
