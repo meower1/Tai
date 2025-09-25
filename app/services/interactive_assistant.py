@@ -183,6 +183,32 @@ class InteractiveShoppingAgent:
             return False
 
         analysis = self._safe_analyze_query(cleaned_query)
+
+        if "interactive_question" in analysis:
+            interactive_flag = bool(analysis.get("interactive_question"))
+            if self.debug_mode:
+                logger.debug(
+                    "Interactive detection analysis | query='%s' | cleaned='%s' | interactive_question=%s",
+                    query,
+                    analysis.get("cleaned_query"),
+                    interactive_flag,
+                )
+
+            if interactive_flag:
+                logger.info(
+                    "Interactive scenario detected; switching to interactive assistant flow"
+                )
+                return True
+            return False
+
+        if self.debug_mode:
+            logger.debug(
+                "Interactive detection analysis | query='%s' | cleaned='%s' | interactive_question=%s",
+                query,
+                analysis.get("cleaned_query"),
+                None,
+            )
+
         if analysis.get("contains_product_code"):
             return False
 
@@ -369,6 +395,7 @@ class InteractiveShoppingAgent:
                 "cleaned_query": query.strip(),
                 "contains_product_code": False,
                 "asked_extra_features": False,
+                "interactive_question": False,
             }
 
     def _detect_category(self, cleaned_query: str) -> Optional[Dict[str, Any]]:

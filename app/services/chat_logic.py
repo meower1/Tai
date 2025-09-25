@@ -110,6 +110,7 @@ def _prepare_search_response(
             "product_compare": search_result.get("comparison_debug"),
             "refinement_applied": search_result.get("contains_product_code", False)
             and search_result.get("products", []),
+            "interactive_question": search_result.get("interactive_question", False),
         }
 
         related_entities = search_result.get("debug_related_entities")
