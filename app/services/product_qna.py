@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
 
 from elasticsearch import Elasticsearch
@@ -10,6 +12,14 @@ import openai
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+_DIGIT_TRANSLATION = str.maketrans(
+    "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩",
+    "01234567890123456789",
+)
+
+_UNAVAILABLE_SENTENCE = "This information is not available."
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +70,125 @@ class ProductFeatureAgent:
 
     def is_ready(self) -> bool:
         return self.es_client is not None and self.openai_client is not None
+
+    @staticmethod
+    def _normalize_text_digits(text: str) -> str:
+        if not text:
+            return ""
+        return text.translate(_DIGIT_TRANSLATION)
+
+    @staticmethod
+    def _is_unavailable_response(text: str) -> bool:
+        if not text:
+            return False
+        return text.strip().lower().startswith(_UNAVAILABLE_SENTENCE.lower())
+
+    @staticmethod
+    def _decimal_to_string(value: Decimal) -> str:
+        normalized = value.normalize()
+        normalized_str = format(normalized, "f")
+        if "." in normalized_str:
+            normalized_str = normalized_str.rstrip("0").rstrip(".")
+            if not normalized_str:
+                return "0"
+        return normalized_str
+
+    def _extract_numeric_candidates(
+        self, response_text: str
+    ) -> List[Dict[str, Any]]:
+        candidates: List[Dict[str, Any]] = []
+        if not response_text:
+            return candidates
+
+        pattern = r"-?\d+(?:[٬,]\d{3})*(?:\.\d+)?"
+        for match in re.finditer(pattern, response_text):
+            raw_value = match.group()
+            sanitized_value = raw_value.replace(",", "").replace("٬", "")
+            try:
+                numeric_value = Decimal(sanitized_value)
+            except InvalidOperation:
+                continue
+            candidates.append(
+                {
+                    "value": numeric_value,
+                    "start": match.start(),
+                }
+            )
+        return candidates
+
+    def _select_numeric_candidate(
+        self,
+        query: str,
+        response_text: str,
+        candidates: List[Dict[str, Any]],
+    ) -> Optional[str]:
+        if not candidates:
+            return None
+
+        query_lower = query.lower()
+        response_lower = response_text.lower()
+
+        def has_keyword(source: str, keywords: List[str]) -> bool:
+            return any(keyword in source for keyword in keywords)
+
+        def candidate_with_context(keywords: List[str]) -> Optional[Dict[str, Any]]:
+            for candidate in candidates:
+                prefix_start = max(candidate["start"] - 24, 0)
+                context = response_lower[prefix_start : candidate["start"]]
+                if has_keyword(context, keywords):
+                    return candidate
+            return None
+
+        max_keywords = ["حداکثر", "بیشترین", "بالاترین", "max"]
+        min_keywords = ["حداقل", "کمترین", "پایین‌ترین", "پایین تر", "min"]
+        average_keywords = ["میانگین", "متوسط", "average"]
+        count_keywords = ["تعداد", "چند", "چندتا", "چند تا", "count"]
+
+        if has_keyword(query_lower, max_keywords):
+            candidate = candidate_with_context(max_keywords)
+            chosen = candidate if candidate else max(candidates, key=lambda item: item["value"])
+            return self._decimal_to_string(chosen["value"])
+
+        if has_keyword(query_lower, min_keywords):
+            candidate = candidate_with_context(min_keywords)
+            chosen = candidate if candidate else min(candidates, key=lambda item: item["value"])
+            return self._decimal_to_string(chosen["value"])
+
+        if has_keyword(query_lower, average_keywords):
+            candidate = candidate_with_context(average_keywords)
+            if not candidate:
+                sorted_candidates = sorted(candidates, key=lambda item: item["value"])
+                if len(sorted_candidates) >= 3:
+                    candidate = sorted_candidates[len(sorted_candidates) // 2]
+                else:
+                    candidate = sorted_candidates[-1]
+            return self._decimal_to_string(candidate["value"])
+
+        if has_keyword(query_lower, count_keywords):
+            candidate = candidate_with_context(count_keywords)
+            if not candidate:
+                candidate = candidates[-1]
+            return self._decimal_to_string(candidate["value"])
+
+        # Default to the first candidate when no keywords provide guidance.
+        return self._decimal_to_string(candidates[0]["value"])
+
+    def _post_process_response(self, query: str, raw_response: str) -> str:
+        normalized_text = self._normalize_text_digits(raw_response.strip())
+        normalized_text = normalized_text.replace("٫", ".")
+
+        if self._is_unavailable_response(normalized_text):
+            return _UNAVAILABLE_SENTENCE
+
+        candidates = self._extract_numeric_candidates(normalized_text)
+        if not candidates:
+            return normalized_text
+
+        selected_value = self._select_numeric_candidate(query, normalized_text, candidates)
+        if selected_value is None:
+            return normalized_text
+
+        return selected_value
 
     def get_product_by_id(self, product_id: str) -> Optional[Dict[str, Any]]:
         if not self.es_client:
@@ -340,9 +469,22 @@ class ProductFeatureAgent:
         }
         price_summary_json = json.dumps(price_summary_payload, ensure_ascii=False)
 
-        template = f"""You are a Persian product assistant. Answer the user's question using ONLY the structured information supplied here.
+        system_prompt = (
+            "You are a Persian product assistant. Answer the user's question using ONLY the structured information provided.\n\n"
+            "Rules:\n"
+            "1. Detect the intent (feature/specification, condition, price, seller counts, warranty, city availability, etc.).\n"
+            "2. For feature/specification questions, quote the exact value from extra features. If the value is a list, join items with \"،\" and keep numbers in English digits.\n"
+            "3. For condition questions, inspect keys such as \"condition\", \"stock_status\", \"is_second_hand\" or Persian equivalents. Interpret values accordingly and answer in concise Persian sentences (e.g., \"محصول به صورت نو موجود است.\").\n"
+            "4. For price questions, rely on the numeric data supplied under \"Price statistics\" and \"Price summary JSON\". Use overall statistics unless the question specifies a city; if a city is specified, use that city's stats. If no data exists, respond with \"This information is not available.\".\n"
+            "5. For price min/max/average queries, respond with only the numeric answer using English digits. Do not include currency words or additional text.\n"
+            "6. For seller/shop or warranty counts, return only the number using English digits and count unique shops when required.\n"
+            "7. For city-specific availability, count how many sellers belong to that city name.\n"
+            "8. Never invent data. If an attribute is missing or empty, respond with exactly: \"This information is not available.\".\n"
+            "9. Keep non-numeric answers concise in Persian and ensure all digits are English numerals.\n"
+            "10. Provide either a single numeric value, the exact sentence \"This information is not available.\", or concise Persian text depending on the question.\n"
+        )
 
-Product Information:
+        user_prompt = f"""Product Information:
 - Persian name: {record.get("persian_name", "")}
 - English name: {record.get("english_name", "")}
 - Extra features (JSON keys may be Persian or English):
@@ -354,45 +496,21 @@ Product Information:
 {price_stats_str}
 - Price summary JSON: {price_summary_json}
 
-Additional data you can rely on:
-- Extra features may include specifications such as material, dimensions, capacity, condition, stock_status, colors, model codes and other attributes. Values can appear as strings, numbers, lists or boolean flags.
-- Seller entries list prices in Toman. Use them to compute minimum, maximum or average prices when requested.
-- Shop metadata (via shop_id) includes has_warranty and city_id. Use cities_lookup to turn city_id into the Persian city name.
-
 User question: {query}
 
-Guidelines:
-1. Detect the intent (feature/specification, condition, price, seller counts, warranty, city availability, etc.).
-2. For feature/specification questions, quote the exact value from extra features. If the value is a list, join items with "،". Always include important numbers or model identifiers exactly as they appear, but ensure digits are in English.
-3. For condition questions, inspect keys such as "condition", "stock_status", "is_second_hand" or Persian equivalents. Interpret values like "new", "نو", 0 -> "نو" (new) and values like "used", "دست دوم", 1 -> "دست دوم" (used). Answer in natural Persian sentences (e.g., "محصول به صورت نو موجود است").
-4. For price questions, rely on the numeric data supplied under "Price statistics" and "Price summary JSON":
-   - Use overall statistics when the question does not specify a city.
-   - When the user mentions a city, filter to the matching city entry and compute the requested metric (min/max/average) using only those sellers. If no sellers match the city, respond with "This information is not available.".
-   - Return ONLY the numeric answer (English digits, no text) for min/max/average requests. Do not add currency words.
-5. For seller/shop or warranty counts, return ONLY the number (English digits). Count unique shops when needed, and count warranty-enabled shops when asked.
-6. For city-specific availability, count how many sellers belong to that city name.
-7. Never invent data. If the relevant attribute is missing or empty, respond with exactly: "This information is not available."
-8. Present answers in concise Persian text (except the pure numeric responses described above). Keep all digits in English even inside Persian sentences.
-9. Before you send the final answer, scan it and replace every Persian digit (۰۱۲۳۴۵۶۷۸۹) or numbers written in persian (صفر, یک, دو, ...) with its English counterpart (0123456789) so the response never contains Persian numerals. keep the rest of the response
-
-Examples:
-Q: "از چه موادی ساخته شده است؟"
-A: "از جنس چوب و فلز ساخته شده است." (if materials exist) or "This information is not available."
-
-Q: "آیا این محصول نو است یا دست دوم؟"
-A: "محصول به صورت نو موجود است." (if stock_status = new) or "This information is not available."
-
-Q: "کمترین قیمت این کالا چقدر است؟"
-A: "275000"
-"""
+Answer according to the rules."""
 
         try:
             response = self.openai_client.chat.completions.create(
                 model="gpt-4.1-mini",
-                messages=[{"role": "user", "content": template}],
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
                 temperature=0,
             )
-            return response.choices[0].message.content.strip()
+            raw_answer = (response.choices[0].message.content or "").strip()
+            return self._post_process_response(query, raw_answer)
         except Exception as exc:
             logger.error("Error in OpenAI feature Q&A: %s", exc)
             return "Sorry, I couldn't process your question at the moment."
