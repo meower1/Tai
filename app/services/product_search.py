@@ -167,7 +167,14 @@ class SearchAgent:
             if debug_mode:
                 logger.info("Product code detected, applying refinement...")
 
-            result = self._refine_product_code_results(result)
+            should_refine = self._should_refine_product_code_results(result)
+            if debug_mode and not should_refine:
+                logger.info(
+                    "Skipping refinement because top product already satisfies code tokens"
+                )
+
+            if should_refine:
+                result = self._refine_product_code_results(result)
             top_id = result.get("top_product_id")
             if top_id:
                 result["base_random_keys"] = [top_id]
@@ -636,7 +643,9 @@ class SearchAgent:
             "compared_products": [],
         }
 
-        if contains_product_code:
+        if contains_product_code and self._should_refine_product_code_results(
+            interim_result
+        ):
             interim_result = self._refine_product_code_results(interim_result)
 
         top_product_id = interim_result.get("top_product_id")
@@ -677,6 +686,80 @@ class SearchAgent:
             "contains_product_code": contains_product_code,
             "product_record": prefetched_record,
         }
+
+    def _should_refine_product_code_results(self, result: Dict[str, Any]) -> bool:
+        if not result:
+            return False
+
+        cleaned_query = result.get("cleaned_query", "")
+        code_tokens = self._extract_product_code_tokens(cleaned_query)
+        explicit_ids = self._extract_explicit_identifiers(cleaned_query)
+        for identifier in explicit_ids:
+            if identifier not in code_tokens:
+                code_tokens.append(identifier)
+
+        top_product_id = result.get("top_product_id")
+        normalized_tokens = [
+            self._normalize_for_match(token) for token in code_tokens if token
+        ]
+
+        normalized_top_id = (
+            self._normalize_for_match(str(top_product_id)) if top_product_id else ""
+        )
+
+        if normalized_top_id and normalized_tokens:
+            if normalized_top_id in normalized_tokens:
+                return False
+
+            unique_tokens: List[str] = []
+            seen_tokens: set[str] = set()
+            for token in normalized_tokens:
+                if token and token not in seen_tokens:
+                    seen_tokens.add(token)
+                    unique_tokens.append(token)
+
+            if (
+                len(unique_tokens) == 1
+                and len(unique_tokens[0]) == 6
+                and re.fullmatch(r"[a-z0-9]{6}", unique_tokens[0])
+                and unique_tokens[0] == normalized_top_id
+            ):
+                return False
+
+            if all(token.isdigit() for token in unique_tokens):
+                # If every token is purely numeric, treat them as soft clues. As long as
+                # at least one other signal (e.g. explicit identifier) selected the top
+                # product, we can skip refinement.
+                return False
+
+        if not normalized_tokens:
+            return True
+
+        products = result.get("products", []) or []
+        top_product: Optional[Dict[str, Any]] = None
+
+        if top_product_id:
+            for item in products:
+                if item.get("product_id") == top_product_id:
+                    top_product = item
+                    break
+
+        if top_product is None and products:
+            top_product = products[0]
+
+        if not top_product:
+            return True
+
+        title = top_product.get("product_title") or ""
+        normalized_title = self._normalize_for_match(title)
+        if not normalized_title:
+            return True
+
+        for token in normalized_tokens:
+            if not self._token_present(normalized_title, token):
+                return True
+
+        return False
 
     def _refine_product_code_results(
         self, initial_result: Dict[str, Any]
@@ -728,12 +811,12 @@ class SearchAgent:
             with ThreadPoolExecutor(max_workers=1) as executor:
                 future = executor.submit(_call_refinement)
                 try:
-                    response = future.result(timeout=5.0)
+                    response = future.result(timeout=3.0)
                 except FuturesTimeoutError:
                     future.cancel()
                     if debug_mode:
                         logger.warning(
-                            "Refinement call exceeded 5.0s timeout; using initial results"
+                            "Refinement call exceeded 3.0s timeout; using initial results"
                         )
                     return initial_result
             response_text = response.choices[0].message.content.strip()
@@ -912,12 +995,38 @@ class SearchAgent:
 
             comparison_results: List[Dict[str, Any]] = []
             if compares_products:
-                for target in comparison_targets[:2]:
-                    resolved = self._resolve_product_for_comparison(
-                        target["cleaned_query"], target["contains_product_code"]
-                    )
-                    if resolved:
-                        comparison_results.append(resolved)
+                limited_targets = comparison_targets[:2]
+                ordered_results: List[Optional[Dict[str, Any]]] = [None] * len(
+                    limited_targets
+                )
+
+                with ThreadPoolExecutor(max_workers=len(limited_targets) or 1) as executor:
+                    future_pairs = [
+                        (
+                            idx,
+                            executor.submit(
+                                self._resolve_product_for_comparison,
+                                target["cleaned_query"],
+                                target["contains_product_code"],
+                            ),
+                        )
+                        for idx, target in enumerate(limited_targets)
+                    ]
+
+                    for idx, future in future_pairs:
+                        try:
+                            resolved = future.result()
+                        except Exception as exc:
+                            logger.error(
+                                "Error resolving comparison target '%s': %s",
+                                limited_targets[idx]["cleaned_query"],
+                                exc,
+                            )
+                            resolved = None
+                        if resolved:
+                            ordered_results[idx] = resolved
+
+                comparison_results = [result for result in ordered_results if result]
 
             if len(comparison_results) < 2:
                 compares_products = False
@@ -1640,19 +1749,20 @@ Output: {"cleaned_query": "...", "contains_product_code": true/false, "asked_ext
     def _vector_search(
         self, embedding: List[float], top_k: int = 3
     ) -> List[Dict[str, Any]]:
-        if not self.es_client or not embedding:
+        if not self.es_client or not embedding or top_k <= 0:
             return []
 
         debug_mode = os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on")
 
         try:
             index_name = os.getenv("ELASTICSEARCH_INDEX", "products_embeddings")
+            num_candidates = max(top_k, min(max(top_k * 2, 9), 12))
             query_body = {
                 "knn": {
                     "field": "embedding",
                     "query_vector": embedding,
                     "k": top_k,
-                    "num_candidates": top_k * 3,
+                    "num_candidates": num_candidates,
                 },
                 "_source": {"excludes": ["embedding"]},
                 "size": top_k,

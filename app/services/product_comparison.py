@@ -3,12 +3,15 @@ from __future__ import annotations
 import json
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 import openai
 from dotenv import load_dotenv
 
 from app.services.product_qna import get_feature_agent
+
+_PERSIAN_DIGIT_TRANSLATION = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
 
 load_dotenv()
 
@@ -62,19 +65,49 @@ class ProductComparisonAgent:
                 if lowered not in prefetched_lookup:
                     prefetched_lookup[lowered] = record
 
-        comparison_records: List[Dict[str, Any]] = []
+        limited_product_ids = product_ids[:2]
+        comparison_records: List[Optional[Dict[str, Any]]] = [None] * len(
+            limited_product_ids
+        )
 
-        for product_id in product_ids[:2]:
-            prefetched = prefetched_lookup.get(product_id) or prefetched_lookup.get(
-                product_id.lower()
-            )
-            record = self._fetch_product_record(
-                product_id, prefetched_product=prefetched
-            )
-            if not record:
-                logger.warning("Product %s not found; aborting comparison", product_id)
-                return None
-            comparison_records.append(record)
+        with ThreadPoolExecutor(max_workers=len(limited_product_ids) or 1) as executor:
+            future_pairs = []
+            for idx, product_id in enumerate(limited_product_ids):
+                prefetched = prefetched_lookup.get(product_id) or prefetched_lookup.get(
+                    product_id.lower()
+                )
+                future_pairs.append(
+                    (
+                        idx,
+                        product_id,
+                        executor.submit(
+                            self._fetch_product_record,
+                            product_id,
+                            prefetched_product=prefetched,
+                        ),
+                    )
+                )
+
+            for idx, product_id, future in future_pairs:
+                try:
+                    record = future.result()
+                except Exception as exc:
+                    logger.error(
+                        "Error fetching product record for %s: %s", product_id, exc
+                    )
+                    record = None
+                if not record:
+                    logger.warning("Product %s not found; aborting comparison", product_id)
+                    return None
+                comparison_records[idx] = record
+
+        # At this point all entries should be populated
+        comparison_records = [record for record in comparison_records if record]
+
+        quick_answer = self._structured_count_comparison(query, comparison_records)
+        if quick_answer:
+            quick_answer["records"] = comparison_records
+            return quick_answer
 
         prompt = self._build_prompt(comparison_records, query)
 
@@ -288,6 +321,89 @@ class ProductComparisonAgent:
         }
 
         return member_rows, summary
+
+    @staticmethod
+    def _normalize_query_text(text: str) -> str:
+        return text.translate(_PERSIAN_DIGIT_TRANSLATION).lower()
+
+    def _structured_count_comparison(
+        self, query: str, records: List[Dict[str, Any]]
+    ) -> Optional[Dict[str, Optional[str]]]:
+        if len(records) < 2:
+            return None
+
+        normalized_query = self._normalize_query_text(query)
+
+        shop_tokens = ["تعداد فروشگاه", "چند فروشگاه", "فروشگاه", "دوکاند", "دکان"]
+        city_tokens = ["تعداد شهر", "چند شهر", "شهر", "شهرها"]
+        warranty_tokens = ["گارانتی", "ضمانت"]
+
+        metric_key: Optional[str] = None
+        metric_label: Optional[str] = None
+
+        def contains_any(tokens: List[str]) -> bool:
+            return any(token in normalized_query for token in tokens)
+
+        if contains_any(shop_tokens):
+            metric_key = "unique_shop_count"
+            metric_label = "فروشگاه"
+        elif contains_any(city_tokens):
+            metric_key = "unique_city_count"
+            metric_label = "شهر"
+        elif contains_any(warranty_tokens):
+            metric_key = "warranty_shop_count"
+            metric_label = "فروشگاه دارای گارانتی"
+
+        if not metric_key or not metric_label:
+            return None
+
+        def product_name(record: Dict[str, Any]) -> str:
+            return (
+                record.get("persian_name")
+                or record.get("english_name")
+                or record.get("product_id", "محصول")
+            )
+
+        def metric_value(record: Dict[str, Any]) -> int:
+            summary = record.get("summary", {}) or {}
+            value = summary.get(metric_key)
+            if isinstance(value, int):
+                return value
+            if isinstance(value, float):
+                return int(round(value))
+            return 0
+
+        values = [metric_value(record) for record in records[:2]]
+        names = [product_name(record) for record in records[:2]]
+        product_ids = [record.get("product_id") for record in records[:2]]
+
+        if values[0] > values[1]:
+            best_product_id = product_ids[0]
+            comparison_phrase = (
+                f"{names[0]} با {values[0]} {metric_label} نسبت به {names[1]}"
+                f" با {values[1]} {metric_label} برتری دارد."
+            )
+        elif values[1] > values[0]:
+            best_product_id = product_ids[1]
+            comparison_phrase = (
+                f"{names[1]} با {values[1]} {metric_label} نسبت به {names[0]}"
+                f" با {values[0]} {metric_label} برتری دارد."
+            )
+        else:
+            best_product_id = None
+            comparison_phrase = (
+                f"هر دو محصول در {values[0]} {metric_label} موجود هستند."
+            )
+
+        message = (
+            f"{names[0]} در {values[0]} {metric_label} و {names[1]} در {values[1]}"
+            f" {metric_label} موجود است. {comparison_phrase}"
+        )
+
+        return {
+            "message": message,
+            "best_product_id": best_product_id,
+        }
 
     def _build_prompt(
         self, records: List[Dict[str, Any]], query: str
