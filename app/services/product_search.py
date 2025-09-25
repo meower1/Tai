@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import logging
 import os
 import re
@@ -619,19 +620,49 @@ class SearchAgent:
                 json.dumps(initial_result, indent=2, ensure_ascii=False),
             )
 
+        products_for_prompt = self._prepare_products_for_refinement(
+            initial_result.get("products", [])
+        )
+
+        if debug_mode:
+            logger.info(
+                "Products prepared for refinement prompt: %s",
+                json.dumps(products_for_prompt, indent=2, ensure_ascii=False),
+            )
+
+        if not products_for_prompt:
+            if debug_mode:
+                logger.warning(
+                    "No products available for refinement prompt; using initial results"
+                )
+            return initial_result
+
         prompt = self._build_refinement_prompt(
-            initial_result["cleaned_query"], initial_result["products"]
+            initial_result["cleaned_query"], products_for_prompt
         )
 
         if debug_mode:
             logger.info("Refinement prompt sent to OpenAI: %s", prompt)
 
         try:
-            response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-nano",
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0,
-            )
+            def _call_refinement() -> Any:
+                return self.openai_client.chat.completions.create(
+                    model="gpt-4.1-nano",
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0,
+                )
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(_call_refinement)
+                try:
+                    response = future.result(timeout=5.0)
+                except FuturesTimeoutError:
+                    future.cancel()
+                    if debug_mode:
+                        logger.warning(
+                            "Refinement call exceeded 5.0s timeout; using initial results"
+                        )
+                    return initial_result
             response_text = response.choices[0].message.content.strip()
 
             if debug_mode:
@@ -892,10 +923,11 @@ Set to true ONLY for explicit questions that use interrogative words, question m
 Set asked_extra_features to false when the user simply states preferences or conditional phrases without asking an explicit question (e.g., "اگر موجود دارید").
 
 Interactive question detection (interactive_question = true):
-- Set to true when the user is asking for help choosing, finding, or recommending a product or seller.
-- Typical phrasing includes vague goals such as "دنبال یه", "می‌خوام کمک کنید", "پیشنهاد", "بهترین انتخاب", "فروشنده خوب" and the query lacks a unique product identifier.
-- The user often mentions budgets, preferred qualities, or general categories rather than a specific SKU.
-- Keep false when the query already targets a precise product, cites model codes, or simply asks about features of a known product.
+- Set to true only when the user explicitly asks for guidance, comparisons, or recommendations (e.g., "کمکم کن", "چه گزینه‌ای پیشنهاد می‌دی؟", "بهترین انتخاب").
+- Require conversational intent markers such as direct questions to the assistant, expressions of uncertainty, or multiple alternative options that need evaluation.
+- Keep false when the user describes a concrete item to purchase with specific attributes, ingredients, or components, even if no model code is present (e.g., "درخواست محصول فلاور بگ شامل رز سفید، آفتابگردان، عروس و ورونیکا").
+- Keep false for straightforward shopping lists or single-product build requirements where the user already specifies what should be included.
+- If both specific attributes and vague helper wording appear, prefer false unless the user explicitly requests advice or a comparison.
 - When true, still clean the query but do not fabricate details.
 
 Product Comparison Detection (compares_products = true):
@@ -1601,6 +1633,35 @@ Output: {"cleaned_query": "...", "contains_product_code": true/false, "asked_ext
         except Exception as exc:
             logger.error("Error performing vector search: %s", exc)
             return []
+
+    @staticmethod
+    def _prepare_products_for_refinement(
+        products: List[Dict[str, Any]],
+        limit: int = 5,
+    ) -> List[Dict[str, Any]]:
+        sanitized: List[Dict[str, Any]] = []
+
+        for product in products:
+            if not isinstance(product, dict):
+                continue
+
+            product_id = product.get("product_id")
+            product_title = product.get("product_title")
+
+            if not product_id or not product_title:
+                continue
+
+            sanitized.append(
+                {
+                    "product_id": product_id,
+                    "product_title": product_title,
+                }
+            )
+
+            if len(sanitized) >= limit:
+                break
+
+        return sanitized
 
     @staticmethod
     def _build_refinement_prompt(
