@@ -35,18 +35,21 @@ class SearchAgent:
         es_password = os.getenv("ELASTICSEARCH_PASSWORD")
 
         if es_host and es_user and es_password:
+            # Proper SSL verification - nginx should pass through X-Elastic-Product header
             self.es_client = Elasticsearch(
                 hosts=[es_host],
                 basic_auth=(es_user, es_password),
-                verify_certs=False,
-                ssl_show_warn=False,
+                verify_certs=True,  # Enable SSL verification for production security
                 request_timeout=30,
                 retry_on_timeout=True,
                 max_retries=3,
             )
             logger.info("Elasticsearch client initialized for search agent")
         elif es_host:
-            self.es_client = Elasticsearch(es_host)
+            self.es_client = Elasticsearch(
+                hosts=[es_host],
+                verify_certs=True,
+            )
             logger.info(
                 "Elasticsearch client initialized without auth for search agent"
             )
