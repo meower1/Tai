@@ -56,17 +56,17 @@ class ProductFeatureAgent:
         else:
             logger.warning("Elasticsearch URL not configured; feature answers disabled")
 
-        api_key = os.getenv("OPENAI_API_KEY")
-        base_url = os.getenv("OPENAI_BASE_URL")
+        api_key = os.getenv("GITHUB_TOKEN")
+        base_url = os.getenv("GITHUB_MODELS_BASE_URL", "https://models.github.ai/inference")
 
         if api_key:
             self.openai_client = openai.OpenAI(
                 api_key=api_key,
-                base_url=base_url if base_url else None,
+                base_url=base_url,
             )
-            logger.info("OpenAI client initialized for feature agent")
+            logger.info("GitHub Models client initialized for feature agent")
         else:
-            logger.warning("OPENAI_API_KEY not provided; feature answers disabled")
+            logger.warning("GITHUB_TOKEN not provided; feature answers disabled")
 
     def is_ready(self) -> bool:
         return self.es_client is not None and self.openai_client is not None
@@ -501,8 +501,9 @@ User question: {query}
 Answer according to the rules."""
 
         try:
+            chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
             response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
+                model=chat_model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},

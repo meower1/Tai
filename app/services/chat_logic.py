@@ -45,13 +45,13 @@ def get_image_identifier() -> Optional[ImageObjectIdentifier]:
     if _image_identifier is not None:
         return _image_identifier
 
-    api_key = os.getenv("IMAGE_IDENTIFIER_API_KEY") or os.getenv("OPENAI_API_KEY")
+    api_key = os.getenv("IMAGE_IDENTIFIER_API_KEY") or os.getenv("GITHUB_TOKEN")
     if not api_key:
         logger.warning("Image object identifier requires an API key but none was provided")
         return None
 
-    base_url = os.getenv("IMAGE_IDENTIFIER_BASE_URL") or os.getenv("OPENAI_BASE_URL")
-    model = os.getenv("IMAGE_IDENTIFIER_MODEL", "gpt-4.1-mini")
+    base_url = os.getenv("IMAGE_IDENTIFIER_BASE_URL") or os.getenv("GITHUB_MODELS_BASE_URL", "https://models.github.ai/inference")
+    model = os.getenv("IMAGE_IDENTIFIER_MODEL") or os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
 
     try:
         _image_identifier = ImageObjectIdentifier(

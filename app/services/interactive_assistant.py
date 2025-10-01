@@ -404,8 +404,9 @@ class InteractiveShoppingAgent:
 
         prompt = self._build_category_prompt(cleaned_query, candidates)
         try:
+            chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
             response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
+                model=chat_model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0,
             )
@@ -499,8 +500,9 @@ class InteractiveShoppingAgent:
 
         prompt = self._build_feature_prompt(original_query, category_name, feature_stats)
         try:
+            chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
             response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
+                model=chat_model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
             )
@@ -560,8 +562,9 @@ class InteractiveShoppingAgent:
 
         if self.openai_client:
             try:
+                chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
                 response = self.openai_client.chat.completions.create(
-                    model="gpt-4.1-mini",
+                    model=chat_model,
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0.4,
                 )
@@ -650,8 +653,9 @@ class InteractiveShoppingAgent:
 
         if self.openai_client:
             try:
+                chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
                 response = self.openai_client.chat.completions.create(
-                    model="gpt-4.1-mini",
+                    model=chat_model,
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0,
                 )

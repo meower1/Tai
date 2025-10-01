@@ -53,17 +53,17 @@ class SearchAgent:
         else:
             logger.warning("Elasticsearch URL not configured; product search disabled")
 
-        api_key = os.getenv("OPENAI_API_KEY")
-        base_url = os.getenv("OPENAI_BASE_URL")
+        api_key = os.getenv("GITHUB_TOKEN")
+        base_url = os.getenv("GITHUB_MODELS_BASE_URL", "https://models.github.ai/inference")
 
         if api_key:
             self.openai_client = openai.OpenAI(
                 api_key=api_key,
-                base_url=base_url if base_url else None,
+                base_url=base_url,
             )
-            logger.info("OpenAI client initialized for search agent")
+            logger.info("GitHub Models client initialized for search agent")
         else:
-            logger.warning("OPENAI_API_KEY not provided; search analysis disabled")
+            logger.warning("GITHUB_TOKEN not provided; search analysis disabled")
 
     def is_ready(self) -> bool:
         return self.es_client is not None and self.openai_client is not None
@@ -802,8 +802,10 @@ class SearchAgent:
 
         try:
             def _call_refinement() -> Any:
+                # Use nano model for fast refinement with timeout
+                chat_model = os.getenv("GITHUB_CHAT_MODEL_NANO", "openai/gpt-4.1-nano")
                 return self.openai_client.chat.completions.create(
-                    model="gpt-4.1-nano",
+                    model=chat_model,
                     messages=[{"role": "user", "content": prompt}],
                     temperature=0,
                 )
@@ -958,8 +960,10 @@ class SearchAgent:
         prompt = self._build_analysis_prompt(raw_query)
 
         try:
+            # Use mini model for comprehensive query analysis
+            chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
             response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
+                model=chat_model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0,
             )
@@ -1186,8 +1190,9 @@ Output: {"cleaned_query": "...", "contains_product_code": true/false, "asked_ext
             logger.info("Generating embedding for text: '%s'", text)
 
         try:
+            embedding_model = os.getenv("GITHUB_EMBEDDING_MODEL", "openai/text-embedding-3-small")
             response = self.openai_client.embeddings.create(
-                model="text-embedding-3-small",
+                model=embedding_model,
                 input=text.strip(),
             )
             embedding = response.data[0].embedding

@@ -27,18 +27,18 @@ class ProductComparisonAgent:
         self._setup_openai()
 
     def _setup_openai(self) -> None:
-        api_key = os.getenv("OPENAI_API_KEY")
-        base_url = os.getenv("OPENAI_BASE_URL")
+        api_key = os.getenv("GITHUB_TOKEN")
+        base_url = os.getenv("GITHUB_MODELS_BASE_URL", "https://models.github.ai/inference")
 
         if not api_key:
-            logger.warning("OPENAI_API_KEY not provided; product comparison disabled")
+            logger.warning("GITHUB_TOKEN not provided; product comparison disabled")
             return
 
         self.openai_client = openai.OpenAI(
             api_key=api_key,
-            base_url=base_url if base_url else None,
+            base_url=base_url,
         )
-        logger.info("OpenAI client initialized for comparison agent")
+        logger.info("GitHub Models client initialized for comparison agent")
 
     def compare_products(
         self,
@@ -112,8 +112,9 @@ class ProductComparisonAgent:
         prompt = self._build_prompt(comparison_records, query)
 
         try:
+            chat_model = os.getenv("GITHUB_CHAT_MODEL_MINI", "openai/gpt-4.1-mini")
             response = self.openai_client.chat.completions.create(
-                model="gpt-4.1-mini",
+                model=chat_model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0,
             )

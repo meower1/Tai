@@ -4,6 +4,7 @@ import hashlib
 import imghdr
 import json
 import logging
+import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -39,10 +40,14 @@ class ImageObjectIdentifier:
 
         self._image_cache: Dict[str, str] = {}
 
+        # Get GitHub Models credentials from environment or use provided values
+        pipeline_api_key = os.getenv("GITHUB_TOKEN", api_key)
+        pipeline_base_url = os.getenv("GITHUB_MODELS_BASE_URL", base_url or "https://models.github.ai/inference")
+        
         self.unified_search_pipeline = UnifiedImageSearchPipeline(
             dataset_file="datasets/base_products_HASH.parquet",
-            api_key="trb-5e5dbed606284c68df-d9cc-401b-8fb5-dabe83edbcf8",
-            base_url="https://turbo.torob.com/v1",
+            api_key=pipeline_api_key,
+            base_url=pipeline_base_url,
             temperature=0.1,
             n_candidates=100,
             top_k_layer2=10
