@@ -45,7 +45,7 @@ class ImageObjectIdentifier:
         pipeline_base_url = os.getenv("GITHUB_MODELS_BASE_URL", base_url or "https://models.github.ai/inference")
         
         self.unified_search_pipeline = UnifiedImageSearchPipeline(
-            dataset_file="datasets/base_products_HASH.parquet",
+            es_index=os.getenv("ELASTICSEARCH_IMAGE_HASH_INDEX", "based_products_image_hash"),
             api_key=pipeline_api_key,
             base_url=pipeline_base_url,
             temperature=0.1,

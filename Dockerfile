@@ -12,13 +12,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
-# COPY data ./data
-
-# Copy the hash file into the container
-COPY datasets/base_products_HASH.parquet /app/datasets/base_products_HASH.parquet
-
-# If your app expects the file at a specific path, ensure that path is used in your code or set environment variable
-ENV DATASET_FILE_PATH=/app/datasets/base_products_HASH.parquet
+# Data is now stored in Elasticsearch - no local parquet files needed
 
 EXPOSE 8000
 

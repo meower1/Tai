@@ -9,6 +9,7 @@ pytest_cache/
 .DS_Store
 .vscode
 .github/copilot-instructions.md
+venv
 
 data/*
 logs/
