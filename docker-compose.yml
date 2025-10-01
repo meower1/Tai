@@ -11,6 +11,7 @@ services:
       - xpack.security.enabled=true
       - xpack.security.http.ssl.enabled=false
       - ELASTIC_PASSWORD=${ELASTICSEARCH_PASSWORD}
+      - path.repo=/usr/share/elasticsearch/backup_repo
     ulimits:
       memlock:
         soft: -1
