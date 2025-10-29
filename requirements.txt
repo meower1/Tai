@@ -11,4 +11,5 @@ Pillow
 opencv-python-headless
 aiohttp
 requests
+langchain
 langchain-community

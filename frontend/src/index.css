@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --radius: 0.8rem;
+  --background: #ffffff;
+  --foreground: #2f5a17;
+  --card: #ffffff;
+  --card-foreground: #2f5a17;
+  --popover: #ffffff;
+  --popover-foreground: #2f5a17;
+  --primary: #e6232b;
+  --primary-foreground: #ffffff;
+  --secondary: #c8102e;
+  --secondary-foreground: #ffffff;
+  --muted: color-mix(in srgb, #e6232b 10%, #ffffff 90%);
+  --muted-foreground: color-mix(in srgb, #2f5a17 80%, #ffffff 20%);
+  --accent: #77c043;
+  --accent-foreground: #ffffff;
+  --destructive: #c8102e;
+  --destructive-foreground: #ffffff;
+  --border: color-mix(in srgb, #4c8c2b 20%, #ffffff 80%);
+  --input: color-mix(in srgb, #4c8c2b 12%, #ffffff 88%);
+  --ring: #77c043;
+  --chart-1: #e6232b;
+  --chart-2: #c8102e;
+  --chart-3: #77c043;
+  --chart-4: #4c8c2b;
+  --chart-5: color-mix(in srgb, #77c043 50%, #ffffff 50%);
+  --sidebar: color-mix(in srgb, #c8102e 8%, #ffffff 92%);
+  --sidebar-foreground: #2f5a17;
+  --sidebar-primary: #e6232b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: color-mix(in srgb, #77c043 12%, #ffffff 88%);
+  --sidebar-accent-foreground: #4c8c2b;
+  --sidebar-border: color-mix(in srgb, #c8102e 18%, #ffffff 82%);
+  --sidebar-ring: #77c043;
+}
+
+.dark {
+  --background: #101312;
+  --foreground: #f5f7f3;
+  --card: #161b18;
+  --card-foreground: #f5f7f3;
+  --popover: #161b18;
+  --popover-foreground: #f5f7f3;
+  --primary: #e6232b;
+  --primary-foreground: #ffffff;
+  --secondary: #77c043;
+  --secondary-foreground: #0e120f;
+  --muted: color-mix(in srgb, #101312 70%, #4c8c2b 30%);
+  --muted-foreground: color-mix(in srgb, #f5f7f3 80%, #77c043 20%);
+  --accent: #c8102e;
+  --accent-foreground: #f5f7f3;
+  --destructive: #c8102e;
+  --destructive-foreground: #f5f7f3;
+  --border: #1f251f;
+  --input: #1e241f;
+  --ring: #e6232b;
+  --chart-1: #e6232b;
+  --chart-2: #c8102e;
+  --chart-3: #77c043;
+  --chart-4: #4c8c2b;
+  --chart-5: color-mix(in srgb, #e6232b 40%, #77c043 60%);
+  --sidebar: #151a16;
+  --sidebar-foreground: #f5f7f3;
+  --sidebar-primary: #e6232b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: color-mix(in srgb, #77c043 50%, #4c8c2b 50%);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: color-mix(in srgb, #c8102e 35%, #4c8c2b 65%);
+  --sidebar-ring: #e6232b;
+}
+
+.lucide {
+  color: var(--foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

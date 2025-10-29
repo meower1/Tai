@@ -10,8 +10,16 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from openai import OpenAI, OpenAIError
-from app.services.image_Product_Finder import UnifiedImageSearchPipeline, search_sync
 import asyncio
+
+try:
+    from app.services.image_Product_Finder import (
+        UnifiedImageSearchPipeline,
+        search_sync,
+    )
+except ImportError:  # pragma: no cover - optional dependency
+    UnifiedImageSearchPipeline = None
+    search_sync = None
 
 _INLINE_BASE64_PATTERN = re.compile(r"^[A-Za-z0-9+/=\s]+$")
 
@@ -42,16 +50,23 @@ class ImageObjectIdentifier:
 
         # Get GitHub Models credentials from environment or use provided values
         pipeline_api_key = os.getenv("GITHUB_TOKEN", api_key)
-        pipeline_base_url = os.getenv("GITHUB_MODELS_BASE_URL", base_url or "https://models.github.ai/inference")
-        
-        self.unified_search_pipeline = UnifiedImageSearchPipeline(
-            es_index=os.getenv("ELASTICSEARCH_IMAGE_HASH_INDEX", "based_products_image_hash"),
-            api_key=pipeline_api_key,
-            base_url=pipeline_base_url,
-            temperature=0.1,
-            n_candidates=100,
-            top_k_layer2=10
+        pipeline_base_url = os.getenv(
+            "GITHUB_MODELS_BASE_URL", base_url or "https://models.github.ai/inference"
         )
+
+        if UnifiedImageSearchPipeline is None:
+            self.unified_search_pipeline = None
+        else:
+            self.unified_search_pipeline = UnifiedImageSearchPipeline(
+                es_index=os.getenv(
+                    "ELASTICSEARCH_IMAGE_HASH_INDEX", "based_products_image_hash"
+                ),
+                api_key=pipeline_api_key,
+                base_url=pipeline_base_url,
+                temperature=0.1,
+                n_candidates=100,
+                top_k_layer2=10,
+            )
 
         logging.basicConfig(level=logging.INFO)
         self.logger = logging.getLogger(__name__)
@@ -203,6 +218,8 @@ class ImageObjectIdentifier:
 
     async def _get_random_key_from_image(self, base64_image: str) -> str:
         """Helper async method to get random_key using UnifiedImageSearchPipeline"""
+        if self.unified_search_pipeline is None:
+            raise RuntimeError("Unified image search pipeline is not available")
         return await self.unified_search_pipeline.search(base64_image)
 
     def query_maker(self, image_source: str, user_description: str) -> str:
@@ -212,6 +229,8 @@ class ImageObjectIdentifier:
 
         # Run async search to get random_key
         try:
+            if self.unified_search_pipeline is None:
+                raise RuntimeError("Unified image search pipeline is not available")
             random_key = asyncio.run(self._get_random_key_from_image(base64_image))
         except Exception as exc:
             self.logger.error("Error in getting random_key from image: %s", exc)
@@ -332,8 +351,17 @@ class ImageObjectIdentifier:
                     metadata.get("decoded_len"),
                     metadata.get("sha256"),
                 )
+                if self.unified_search_pipeline is None or search_sync is None:
+                    self.logger.warning(
+                        "Unified search pipeline unavailable; falling back to object identification result"
+                    )
+                    fallback = self.detect_main_object(image_source, user_query)
+                    return fallback, "object_identification"
+
                 result = search_sync(self.unified_search_pipeline, base64_image)
-                self.logger.info("Unified search pipeline result | random_key=%s", result)
+                self.logger.info(
+                    "Unified search pipeline result | random_key=%s", result
+                )
                 return result, "search_query"
 
             result = self.detect_main_object(image_source, user_query)
