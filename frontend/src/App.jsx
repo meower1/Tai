@@ -7,6 +7,12 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Promptbox } from "./components/promptbox";
 import { ChatMessages } from "./components/chat-messages";
 
+const SAMPLE_PROMPTS = [
+  "سلام لطفاً محصول مایکروفر بیمکث مدل Steam Cooker را برای من پیدا کن",
+  "پرده با طرح چتر و برج ایفل و کد W4838 را می‌خواستم.",
+  "لطفاً فرش اتاق کودک و نوجوان طرح ۳ بعدی با کد ۸۱۰۱ را برای من بیابید.",
+];
+
 const defaultApiBaseUrl = (() => {
   if (typeof window !== "undefined" && window.location) {
     const { protocol, hostname } = window.location;
@@ -62,30 +68,42 @@ function App() {
     const data = await response.json();
     const assistantMessages = [];
 
+    const messageFormat = data.message_format || "text";
+
     if (data.message) {
       assistantMessages.push({
         id: createMessageId(),
         role: "assistant",
         type: "text",
         content: data.message,
+        format: messageFormat,
       });
     }
 
-    if (Array.isArray(data.base_random_keys) && data.base_random_keys.length) {
+    if (
+      messageFormat !== "markdown_table" &&
+      Array.isArray(data.base_random_keys) &&
+      data.base_random_keys.length
+    ) {
       assistantMessages.push({
         id: createMessageId(),
         role: "assistant",
         type: "text",
         content: `Base random keys: ${data.base_random_keys.join(", ")}`,
+        format: "text",
       });
     }
 
-    if (Array.isArray(data.member_random_keys) && data.member_random_keys.length) {
+    if (
+      Array.isArray(data.member_random_keys) &&
+      data.member_random_keys.length
+    ) {
       assistantMessages.push({
         id: createMessageId(),
         role: "assistant",
         type: "text",
         content: `Member random keys: ${data.member_random_keys.join(", ")}`,
+        format: "text",
       });
     }
 
@@ -95,6 +113,7 @@ function App() {
         role: "assistant",
         type: "text",
         content: "Tai could not find any results for that query.",
+        format: "text",
       });
     }
 
@@ -112,6 +131,7 @@ function App() {
       role: "user",
       type: "text",
       content: trimmed,
+      format: "text",
     };
 
     const updatedMessages = [...messages, userMessage];
@@ -137,6 +157,13 @@ function App() {
     setActiveNavItem("new-chat");
   };
 
+  const handleSamplePrompt = (prompt) => {
+    if (isRequesting) {
+      return;
+    }
+    handleSubmit(prompt);
+  };
+
   const handleSelectItem = (item) => {
     setActiveNavItem(item.id ?? item.title);
     if (item.id === "new-chat") {
@@ -156,6 +183,21 @@ function App() {
           <div className="flex flex-1 flex-col gap-6 p-4 pt-0">
             <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6">
               <ChatMessages messages={messages} isLoading={isRequesting} error={error} />
+              <div className="flex flex-col gap-2 rounded-2xl border border-border bg-muted/40 p-4">
+                <p className="text-sm font-medium text-muted-foreground">نمونه پرسش‌ها</p>
+                <div className="flex flex-wrap gap-2">
+                  {SAMPLE_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => handleSamplePrompt(prompt)}
+                      className="rounded-full border border-border bg-background px-4 py-2 text-sm transition-colors hover:border-primary hover:bg-primary/10"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Promptbox
                 newChat={messages.length === 0}
                 onSubmit={handleSubmit}

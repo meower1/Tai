@@ -1,5 +1,119 @@
 import { useEffect, useRef } from "react";
 
+function extractMarkdownTable(markdown) {
+  if (typeof markdown !== "string" || !markdown.trim()) {
+    return null;
+  }
+
+  const lines = markdown.split(/\r?\n/);
+  const tableStart = lines.findIndex((line) => line.trim().startsWith("|"));
+  if (tableStart === -1) {
+    return null;
+  }
+
+  let currentIndex = tableStart;
+  const headerLine = lines[currentIndex];
+  currentIndex += 1;
+
+  const alignmentPattern = /^(\|\s*:?-+:?\s*)+\|?$/;
+  if (currentIndex < lines.length && alignmentPattern.test(lines[currentIndex].trim())) {
+    currentIndex += 1;
+  }
+
+  const bodyLines = [];
+  while (currentIndex < lines.length) {
+    const line = lines[currentIndex];
+    if (!line.trim().startsWith("|")) {
+      break;
+    }
+    bodyLines.push(line);
+    currentIndex += 1;
+  }
+
+  if (!bodyLines.length) {
+    return null;
+  }
+
+  const prefix = lines.slice(0, tableStart).join("\n").trim();
+  const suffix = lines.slice(currentIndex).join("\n").trim();
+
+  return { headerLine, bodyLines, prefix, suffix };
+}
+
+function parseTableRow(line) {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  const segments = trimmed.split("|");
+  const sliced = segments.slice(1, segments[segments.length - 1] === "" ? -1 : undefined);
+  return sliced.map((segment) => segment.trim());
+}
+
+function MarkdownTable({ markdown }) {
+  const sections = extractMarkdownTable(markdown);
+
+  if (!sections) {
+    return <p className="whitespace-pre-wrap leading-relaxed">{markdown}</p>;
+  }
+
+  const headers = parseTableRow(sections.headerLine);
+  const rows = sections.bodyLines.map(parseTableRow).filter((cells) => cells.length);
+
+  return (
+    <div className="flex flex-col gap-3">
+      {sections.prefix ? (
+        <p className="whitespace-pre-wrap leading-relaxed">{sections.prefix}</p>
+      ) : null}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[320px] border-collapse text-left text-sm">
+          <thead>
+            <tr>
+              {headers.map((headerCell, idx) => (
+                <th
+                  key={`header-${idx}`}
+                  className="border border-border bg-muted px-3 py-2 font-semibold"
+                >
+                  {headerCell || "—"}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((rowCells, rowIdx) => (
+              <tr
+                key={`row-${rowIdx}`}
+                className={rowIdx % 2 === 0 ? "bg-background" : "bg-muted/30"}
+              >
+                {rowCells.map((cell, cellIdx) => (
+                  <td
+                    key={`cell-${rowIdx}-${cellIdx}`}
+                    className="border border-border px-3 py-2 align-top"
+                  >
+                    {cell || "—"}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sections.suffix ? (
+        <p className="whitespace-pre-wrap leading-relaxed">{sections.suffix}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function MessageContent({ message }) {
+  if (message?.format === "markdown_table") {
+    return <MarkdownTable markdown={message.content} />;
+  }
+
+  return <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>;
+}
+
 export function ChatMessages({ messages, isLoading, error }) {
   const endRef = useRef(null);
 
@@ -30,7 +144,7 @@ export function ChatMessages({ messages, isLoading, error }) {
                 : "bg-muted text-foreground"
             }`}
           >
-            <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+            <MessageContent message={message} />
           </div>
         </div>
       ))}
