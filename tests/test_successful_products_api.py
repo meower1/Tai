@@ -15,6 +15,18 @@ from tests.api_client import build_chat_response_via_api as build_chat_response
 class TestSuccessfulProductsAPI:
     """Test products that currently return score 1.0 via HTTP API - these must continue working."""
 
+    @staticmethod
+    def _assert_has_product_table(result: Dict[str, Any], expected_ids: List[str]) -> None:
+        message = result.get("message")
+        assert message, "Expected markdown table message for API product lookup"
+        assert result.get("message_format") == "markdown_table"
+        assert "محصولات پیدا شده بر اساس میزان دقت" in message
+        assert "| ردیف |" in message
+        for product_id in expected_ids:
+            assert (
+                product_id in message
+            ), f"Expected product id {product_id!r} to appear in markdown table"
+
     def test_ping_sanity_check_api(self):
         """Test ID: t635 - Basic ping test via API"""
         messages = [{"type": "text", "content": "ping"}]
@@ -32,7 +44,7 @@ class TestSuccessfulProductsAPI:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["uqhxmu"])
         assert result["base_random_keys"] == ["uqhxmu"]
         assert result["member_random_keys"] is None
 
@@ -76,7 +88,7 @@ class TestSuccessfulProductsAPI:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["amrdye"])
         assert result["base_random_keys"] == ["amrdye"]
         assert result["member_random_keys"] is None
 

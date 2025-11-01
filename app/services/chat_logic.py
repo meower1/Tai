@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
@@ -9,6 +11,7 @@ from dotenv import load_dotenv
 from app.services.image_object_identifier import ImageObjectIdentifier
 from app.services.product_search import run_product_search
 from app.services.interactive_assistant import get_interactive_assistant
+from app.services.product_qna import get_feature_agent
 
 MAX_RESULTS = 10
 
@@ -66,6 +69,286 @@ def get_image_identifier() -> Optional[ImageObjectIdentifier]:
     return _image_identifier
 
 
+FEATURE_KEY_LABELS: Dict[str, str] = {
+    "stock_status": "وضعیت موجودی",
+    "device_capacity": "ظرفیت",
+    "power": "توان",
+    "body_material": "جنس بدنه",
+    "bowl_material": "جنس ظرف",
+    "capacity": "ظرفیت",
+    "color": "رنگ",
+    "material": "جنس",
+    "audience": "مخاطب",
+    "size": "ابعاد",
+}
+
+
+def _escape_markdown_cell(value: Any) -> str:
+    if value is None:
+        return "—"
+
+    text = str(value).strip()
+    if not text:
+        return "—"
+
+    text = text.replace("\n", " ")
+    text = text.replace("|", "\\|")
+    # collapse repeated whitespace for consistent rendering
+    text = re.sub(r"\s+", " ", text)
+    return text
+
+
+def _coerce_numeric_value(raw_value: Any) -> Optional[int]:
+    if raw_value is None:
+        return None
+
+    if isinstance(raw_value, bool):
+        return int(raw_value)
+
+    if isinstance(raw_value, (int, float)):
+        return int(round(raw_value))
+
+    if isinstance(raw_value, str):
+        digits = re.sub(r"[^0-9]", "", raw_value)
+        if not digits:
+            return None
+        try:
+            return int(digits)
+        except ValueError:
+            return None
+
+    return None
+
+
+def _summarize_price_and_sellers(
+    feature_agent: Any,
+    record: Dict[str, Any],
+) -> tuple[Optional[str], Optional[str]]:
+    if not feature_agent or not getattr(feature_agent, "es_client", None):
+        return (None, None)
+
+    members_field = record.get("members")
+    member_keys: List[str] = []
+
+    if isinstance(members_field, list):
+        for entry in members_field:
+            if isinstance(entry, str):
+                member_keys.append(entry)
+            elif isinstance(entry, dict):
+                key = entry.get("random_key") or entry.get("member_key") or entry.get("id")
+                if key:
+                    member_keys.append(str(key))
+
+    if not member_keys:
+        return (None, None)
+
+    try:
+        members_data = feature_agent.get_members_data(member_keys)
+    except Exception as exc:  # pragma: no cover - defensive guard
+        logger.error("Failed to load member data for %s: %s", record.get("id"), exc)
+        return (None, None)
+
+    prices: List[int] = []
+    seller_ids: set[str] = set()
+
+    for member in members_data:
+        price_value = _coerce_numeric_value(member.get("price"))
+        if price_value is not None:
+            prices.append(price_value)
+
+        shop_id = member.get("shop_id")
+        if shop_id is not None:
+            seller_ids.add(str(shop_id))
+
+    price_summary: Optional[str] = None
+    if prices:
+        min_price = min(prices)
+        max_price = max(prices)
+        if min_price == max_price:
+            price_summary = f"قیمت: {min_price:,} تومان"
+        else:
+            price_summary = f"بازه قیمت: {min_price:,} تا {max_price:,} تومان"
+
+    seller_summary = f"تعداد فروشندگان: {len(seller_ids)}" if seller_ids else None
+    return (price_summary, seller_summary)
+
+
+def _humanize_feature_key(raw_key: str) -> str:
+    lowered = raw_key.strip().lower()
+    if lowered in FEATURE_KEY_LABELS:
+        return FEATURE_KEY_LABELS[lowered]
+    normalized = lowered.replace("_", " ")
+    return normalized
+
+
+def _summarize_features(record: Dict[str, Any], limit: int = 2) -> Optional[str]:
+    raw_features = record.get("extra_features")
+    if not raw_features:
+        return None
+
+    if isinstance(raw_features, str):
+        try:
+            features = json.loads(raw_features)
+        except Exception:
+            return None
+    elif isinstance(raw_features, dict):
+        features = raw_features
+    else:
+        return None
+
+    items: List[tuple[str, str]] = []
+    for key, value in features.items():
+        if value is None:
+            continue
+        if isinstance(value, (list, tuple)):
+            cleaned = "، ".join(str(item).strip() for item in value if item)
+        else:
+            cleaned = str(value).strip()
+        if not cleaned:
+            continue
+        items.append((str(key).strip(), cleaned))
+
+    if not items:
+        return None
+
+    priority_keywords = (
+        "brand",
+        "برند",
+        "model",
+        "مدل",
+        "color",
+        "رنگ",
+        "size",
+        "سایز",
+        "capacity",
+        "ظرفیت",
+        "material",
+        "جنس",
+    )
+
+    prioritized: List[tuple[str, str]] = []
+    others: List[tuple[str, str]] = []
+
+    for key, cleaned in items:
+        lowered = key.lower()
+        if any(keyword in lowered for keyword in priority_keywords):
+            prioritized.append((key, cleaned))
+        else:
+            others.append((key, cleaned))
+
+    ordered = prioritized + others
+    selection = ordered[:limit] if ordered else items[:limit]
+    fragments = []
+    for key, value in selection:
+        label = _humanize_feature_key(key)
+        fragments.append(f"{label}: {value}")
+    return "؛ ".join(fragments)
+
+
+def _extract_first_present(
+    record: Dict[str, Any],
+    keys: tuple[str, ...],
+) -> Optional[str]:
+    for key in keys:
+        value = record.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _collect_product_row(
+    product: Dict[str, Any],
+    feature_agent: Optional[Any],
+) -> Optional[Dict[str, str]]:
+    product_id = product.get("product_id")
+    if not product_id:
+        return None
+
+    display_name = product.get("product_title") or str(product_id)
+    details_parts: List[str] = []
+
+    record: Optional[Dict[str, Any]] = None
+    if feature_agent is not None and getattr(feature_agent, "es_client", None):
+        try:
+            record = feature_agent.get_product_by_id(product_id)
+        except Exception as exc:  # pragma: no cover - defensive logging
+            logger.error("Failed to fetch product record %s: %s", product_id, exc)
+            record = None
+
+    if record:
+        display_name = (
+            record.get("persian_name")
+            or record.get("english_name")
+            or display_name
+        )
+
+        brand = _extract_first_present(
+            record,
+            ("brand_name", "brand_title", "brand", "brand_persian_name"),
+        )
+        if brand:
+            details_parts.append(f"برند: {brand}")
+
+        category = _extract_first_present(
+            record,
+            ("category_name", "category_title"),
+        )
+        if category:
+            details_parts.append(f"دسته‌بندی: {category}")
+
+        price_summary, seller_summary = _summarize_price_and_sellers(feature_agent, record)
+        if price_summary:
+            details_parts.append(price_summary)
+        if seller_summary:
+            details_parts.append(seller_summary)
+
+        feature_summary = _summarize_features(record)
+        if feature_summary:
+            details_parts.append(f"ویژگی‌ها: {feature_summary}")
+
+    details_text = " • ".join(details_parts) if details_parts else "—"
+
+    return {
+        "name": _escape_markdown_cell(display_name),
+        "id": _escape_markdown_cell(product_id),
+        "details": _escape_markdown_cell(details_text),
+    }
+
+
+def _build_products_markdown(search_result: Dict[str, Any]) -> Optional[str]:
+    products = search_result.get("products") or []
+    if not products:
+        return None
+
+    try:
+        feature_agent = get_feature_agent()
+    except Exception as exc:  # pragma: no cover - defensive guard
+        logger.error("Failed to initialize feature agent: %s", exc)
+        feature_agent = None
+
+    rows: List[Dict[str, str]] = []
+    for index, product in enumerate(products[:3], start=1):
+        row = _collect_product_row(product, feature_agent)
+        if row:
+            row["index"] = _escape_markdown_cell(index)
+            rows.append(row)
+
+    if not rows:
+        return None
+
+    header = (
+        "| ردیف | نام محصول | شناسه محصول | جزئیات کلیدی |\n"
+        "| --- | --- | --- | --- |\n"
+    )
+    body_lines = [
+        f"| {row['index']} | {row['name']} | `{row['id']}` | {row['details']} |"
+        for row in rows
+    ]
+    body = "\n".join(body_lines)
+
+    return "محصولات پیدا شده بر اساس میزان دقت:\n\n" + header + body
+
+
 def _prepare_search_response(
     search_result: Dict[str, Any],
     base_limit: int = MAX_RESULTS,
@@ -91,6 +374,12 @@ def _prepare_search_response(
         "base_random_keys": base_keys if base_keys else None,
         "member_random_keys": member_keys if member_keys else None,
     }
+
+    if result.get("message") is None:
+        table_message = _build_products_markdown(search_result)
+        if table_message:
+            result["message"] = table_message
+            result["message_format"] = "markdown_table"
 
     if os.getenv("DEBUG", "false").lower() in ("true", "1", "yes", "on"):
         debug_info: Dict[str, Any] = {

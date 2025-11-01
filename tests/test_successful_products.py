@@ -33,6 +33,20 @@ else:
 class TestSuccessfulProducts:
     """Test products that currently return score 1.0 - these must continue working."""
 
+    @staticmethod
+    def _assert_has_product_table(result: Dict[str, Any], expected_ids: List[str]) -> None:
+        message = result.get("message")
+        assert message, "Expected markdown table message for product lookup"
+        assert result.get("message_format") == "markdown_table"
+        assert "محصولات پیدا شده بر اساس میزان دقت" in message
+        assert "| ردیف |" in message
+        assert "| نام محصول |" in message
+        assert "| شناسه محصول |" in message
+        for product_id in expected_ids:
+            assert (
+                product_id in message
+            ), f"Expected product id {product_id!r} to appear in markdown table"
+
     def test_ping_sanity_check(self):
         """Test ID: t635 - Basic ping test"""
         messages = [{"type": "text", "content": "ping"}]
@@ -76,7 +90,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["amrdye"])
         assert result["base_random_keys"] == ["amrdye"]
         assert result["member_random_keys"] is None
 
@@ -86,7 +100,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["swokwl"])
         assert result["base_random_keys"] == ["swokwl"]
         assert result["member_random_keys"] is None
 
@@ -98,7 +112,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["qamhdc"])
         assert result["base_random_keys"] == ["qamhdc"]
         assert result["member_random_keys"] is None
 
@@ -108,7 +122,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["igjrwb"])
         assert result["base_random_keys"] == ["igjrwb"]
         assert result["member_random_keys"] is None
 
@@ -118,7 +132,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["ldjdre"])
         assert result["base_random_keys"] == ["ldjdre"]
         assert result["member_random_keys"] is None
 
@@ -128,7 +142,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["qiugsm"])
         assert result["base_random_keys"] == ["qiugsm"]
         assert result["member_random_keys"] is None
 
@@ -140,7 +154,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["fbqlhy"])
         assert result["base_random_keys"] == ["fbqlhy"]
         assert result["member_random_keys"] is None
 
@@ -150,7 +164,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["vbptlg"])
         assert result["base_random_keys"] == ["vbptlg"]
         assert result["member_random_keys"] is None
 
@@ -362,7 +376,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["uqhxmu"])
         assert result["base_random_keys"] == ["uqhxmu"]
         assert result["member_random_keys"] is None
 
@@ -409,7 +423,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["gkmqoy"])
         assert result["base_random_keys"] == ["gkmqoy"]
         assert result["member_random_keys"] is None
 
@@ -419,7 +433,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["nmgxhw"])
         assert result["base_random_keys"] == ["nmgxhw"]
         assert result["member_random_keys"] is None
 
@@ -429,7 +443,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["fymxlu"])
         assert result["base_random_keys"] == ["fymxlu"]
         assert result["member_random_keys"] is None
 
@@ -439,7 +453,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["hkykiz"])
         assert result["base_random_keys"] == ["hkykiz"]
         assert result["member_random_keys"] is None
 
@@ -449,7 +463,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["sbdjif"])
         assert result["base_random_keys"] == ["sbdjif"]
         assert result["member_random_keys"] is None
 
@@ -459,7 +473,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["nczrln"])
         assert result["base_random_keys"] == ["nczrln"]
         assert result["member_random_keys"] is None
 
@@ -469,7 +483,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["qbmzjp"])
         assert result["base_random_keys"] == ["qbmzjp"]
         assert result["member_random_keys"] is None
 
@@ -481,7 +495,7 @@ class TestSuccessfulProducts:
         messages = [{"type": "text", "content": request_text}]
         result = build_chat_response("test_chat", messages)
 
-        assert result["message"] is None
+        self._assert_has_product_table(result, ["cyxnjx"])
         assert result["base_random_keys"] == ["cyxnjx"]
         assert result["member_random_keys"] is None
 

@@ -29,6 +29,10 @@ class ChatResponse(BaseModel):
     message: Optional[str] = None
     base_random_keys: Optional[List[str]] = None
     member_random_keys: Optional[List[str]] = None
+    message_format: Optional[Literal["text", "markdown_table"]] = Field(
+        default=None,
+        description="Optional hint for rendering the message content format.",
+    )
 
 
 class ProductDocument(BaseModel):
