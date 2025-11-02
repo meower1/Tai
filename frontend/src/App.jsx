@@ -13,17 +13,35 @@ const SAMPLE_PROMPTS = [
   "لطفاً فرش اتاق کودک و نوجوان طرح ۳ بعدی با کد ۸۱۰۱ را برای من بیابید.",
 ];
 
-const defaultApiBaseUrl = (() => {
+const resolveApiBaseUrl = () => {
+  // Ensure production builds talk to the hosted API while keeping local development defaults.
+  const envValue = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (envValue) {
+    return envValue;
+  }
+
   if (typeof window !== "undefined" && window.location) {
     const { protocol, hostname } = window.location;
-    return `${protocol}//${hostname}:8000`;
-  }
-  return "http://localhost:8000";
-})();
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || defaultApiBaseUrl
-).replace(/\/$/, "");
+    if (hostname === "tai.meower1.dev") {
+      return "https://tai-api.meower1.dev";
+    }
+
+    if (hostname === "localhost" || hostname === "127.0.0.1") {
+      return "http://localhost:8000";
+    }
+
+    if (import.meta.env.DEV) {
+      return `${protocol}//${hostname}:8000`;
+    }
+  }
+
+  return import.meta.env.PROD
+    ? "https://tai-api.meower1.dev"
+    : "http://localhost:8000";
+};
+
+const API_BASE_URL = resolveApiBaseUrl().replace(/\/$/, "");
 
 const generateUuid = () => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
