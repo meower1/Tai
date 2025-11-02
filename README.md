@@ -419,4 +419,5 @@ app/
 
 ---
 
-Built for the Torob AI Shopping Assistant Hackathon by MazAmin • [Live Demo](https://tai.meower1.dev)
+Built for the Torob AI Shopping Assistant Hackathon by MazAmin • [Live Demo](https://tai.meower1.dev) <br>
+Special thanks to [Iterm0](https://github.com/iterm0) for building the awesome frontend
