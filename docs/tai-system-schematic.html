@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tai Shopping Assistant — System Sketch</title>
+  <style>
+    :root {
+      --ink: #1c1c1c;
+      --ivory: #fff6d9;
+      --sky: #dff0ff;
+      --blush: #ffe1dd;
+      --mint: #e5f8e1;
+      --canvas: #f7f1e5;
+      --accent: #ff6b6b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 18px;
+      background: var(--canvas);
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--ink);
+    }
+
+    main {
+      max-width: 940px;
+      margin: 0 auto;
+      background: var(--ivory);
+      border: 3px solid var(--ink);
+      border-radius: 22px;
+      padding: 28px 32px 36px;
+      box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2rem;
+      text-align: center;
+      letter-spacing: 0.5px;
+    }
+
+    .subtitle {
+      margin: 6px 0 20px;
+      text-align: center;
+      font-size: 0.95rem;
+      color: #4a4a4a;
+    }
+
+    section {
+      margin-top: 22px;
+    }
+
+    .flow-row {
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .node {
+      min-width: 170px;
+      flex: 1;
+      background: var(--sky);
+      border: 2.5px solid var(--ink);
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.12);
+      font-size: 0.92rem;
+      line-height: 1.4;
+    }
+
+    .node.alt {
+      background: var(--blush);
+    }
+
+    .node.soft {
+      background: var(--mint);
+    }
+
+    .node h3 {
+      margin: 0 0 6px;
+      font-size: 1.1rem;
+    }
+
+    .arrow {
+      align-self: center;
+      font-size: 1.9rem;
+      color: var(--accent);
+      font-weight: 700;
+      text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    .branch-board {
+      border: 2.5px dashed var(--ink);
+      border-radius: 18px;
+      padding: 16px 18px;
+      background: #ffffff;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.1);
+    }
+
+    .branch-note {
+      text-align: center;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+    }
+
+    .branch-grid {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .stage {
+      background: var(--sky);
+      border: 2.5px solid var(--ink);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.12);
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+
+    .stage.alt {
+      background: var(--blush);
+    }
+
+    .stage.tight {
+      padding: 10px 12px;
+    }
+
+    .footer-note {
+      margin-top: 18px;
+      font-size: 0.85rem;
+      text-align: center;
+      color: #555;
+    }
+
+    code {
+      background: rgba(0, 0, 0, 0.05);
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 640px) {
+      main {
+        padding: 22px 18px 28px;
+      }
+
+      .node {
+        min-width: 140px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Tai Shopping Assistant — System Sketch</h1>
+    <p class="subtitle">
+      Compact view of how Torob contest traffic moves through the FastAPI service and agent stack.
+    </p>
+
+    <section>
+      <div class="flow-row">
+        <div class="node">
+          <h3>Contest Data</h3>
+          Parquet snapshots for base products, members, shops, brands, categories, searches, views, clicks.
+        </div>
+        <div class="arrow">➔</div>
+        <div class="node alt">
+          <h3>Index Jobs</h3>
+          ETL scripts build dense embeddings, keyword fields, price snapshots, and image hashes (pHash + ORB).
+        </div>
+        <div class="arrow">➔</div>
+        <div class="node">
+          <h3>Elasticsearch</h3>
+          <code>products_embeddings</code> + <code>based_products_image_hash</code> power text, comparison, and visual search.
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="flow-row">
+        <div class="node soft">
+          <h3>Client</h3>
+          React chat UI sends message bundle (text + optional image) to <code>/chat</code>.
+        </div>
+        <div class="arrow">➔</div>
+        <div class="node">
+          <h3>FastAPI Layer</h3>
+          <code>app/main.py</code> handles CORS, logging, and shapes incoming payloads for the orchestrator.
+        </div>
+        <div class="arrow">➔</div>
+        <div class="node alt">
+          <h3>Chat Orchestrator</h3>
+          <code>chat_logic</code> resolves commands (ping, forced keys), inspects latest message, and picks text vs image flow.
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="branch-board">
+        <div class="branch-note">Routing decision: text intent vs image intent</div>
+        <div class="branch-grid">
+          <div class="stage">
+            <strong>Text Flow</strong><br>
+            1. <em>Query Analyzer</em> (GitHub Models mini) cleans Persian, flags product codes, comparisons, or vague needs.<br>
+            2. <em>SearchAgent</em> generates embeddings, executes ES vector + keyword search, and refines product-code hits.<br>
+            3. <em>Feature & Comparison Agents</em> answer attribute questions or compare two products using shared ES context.<br>
+            4. <em>InteractiveShoppingAgent</em> runs up to 5 follow-up turns to converge on a single member key when the request is fuzzy.
+          </div>
+          <div class="stage alt">
+            <strong>Image Flow</strong><br>
+            1. <em>ImageObjectIdentifier</em> normalizes base64/data URLs, caches downloads, and pairs with optional image search pipeline.<br>
+            2. <em>UnifiedImageSearchPipeline</em> performs pHash filtering, ORB matching, and vision LLM re-ranking for candidate products.<br>
+            3. Vision LLM decides between returning the dominant object label or the closest base product key, then merges with companion text.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="flow-row">
+        <div class="node soft">
+          <h3>Formatter</h3>
+          Caps <code>base_random_keys</code> and <code>member_random_keys</code> (≤10, or 1 in strict scenarios), builds markdown summary when message is empty.
+        </div>
+        <div class="arrow">➔</div>
+        <div class="node">
+          <h3>Response</h3>
+          JSON payload: <code>{"message", "base_random_keys", "member_random_keys"}</code> + optional debug info when <code>DEBUG=1</code>.
+        </div>
+        <div class="arrow">➔</div>
+        <div class="node alt">
+          <h3>Frontend Render</h3>
+          README-ready screenshot: markdown table, key chips, and interactive prompts shown in the React chat UI.
+        </div>
+      </div>
+    </section>
+
+    <p class="footer-note">Tai Hackathon Prototype · September 2024 · Single-file schematic for README screenshots</p>
+  </main>
+</body>
+</html>
